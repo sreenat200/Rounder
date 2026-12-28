@@ -22,12 +22,14 @@ jobs:
       - run: ./gradlew --console=plain :app:assembleDebug
       - name: Allow hardware acceleration
         run: sudo chmod 666 /dev/kvm
+      - run: python3 -m pip install --quiet --break-system-packages pillow
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          disable-animations: false
           script: bash .github/try-on-emulator.sh
       - uses: actions/upload-artifact@v7
         if: always()
