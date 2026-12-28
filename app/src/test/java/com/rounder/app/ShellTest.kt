@@ -1,6 +1,7 @@
 package com.rounder.app
 
 import android.app.Activity
+import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
@@ -25,7 +26,7 @@ import org.robolectric.annotation.GraphicsMode
 /** The switcher and launch screen, drawn and touched for real. Site loading needs a device. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w412dp-h892dp-xhdpi")
+@Config(sdk = [34], qualifiers = "w412dp-h892dp-xhdpi", application = Application::class)
 class ShellTest {
     private val picked = mutableListOf<StreamApp>()
     private var belowTouched = 0
@@ -35,6 +36,7 @@ class ShellTest {
     private lateinit var panel: ServicesPanel
     private val toggled = mutableListOf<StreamApp>()
     private var added = 0
+    private var settingsOpened = 0
 
     @Before
     fun setUp() {
@@ -42,9 +44,9 @@ class ShellTest {
         root = FrameLayout(activity).apply { setBackgroundColor(BG) }
         val site = View(activity).apply { setOnTouchListener { _, _ -> belowTouched++; true } }
         cover = LaunchCover(activity) {}
-        switcher = EdgeSwitcher(activity, onPick = { picked += it }, onLongPick = { _, _ -> }, onAdd = { added++ })
+        switcher = EdgeSwitcher(activity, onPick = { picked += it }, onLongPick = { _, _ -> }, onAdd = { added++ }, onSettings = { settingsOpened++ }, onNowPlaying = {})
         switcher.setServices(StreamApp.STARTERS)
-        panel = ServicesPanel(activity, onToggle = { toggled += it; true }, onLock = { it })
+        panel = ServicesPanel(activity, chosen = { StreamApp.STARTERS }, onToggle = { toggled += it; true })
         listOf(site, cover, switcher, panel).forEach { root.addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }
         activity.setContentView(root)
         advance(50)
@@ -111,9 +113,10 @@ class ShellTest {
     fun everyButtonPicksItsApp() {
         switcher.show()
         advance(400)
-        repeat(8) { i -> tap(44f, midY + (i - 3.5f) * 52f) }
+        repeat(9) { i -> tap(44f, midY + (i - 4) * 52f) }
         assertEquals(StreamApp.STARTERS, picked)
         assertEquals(1, added)
+        assertEquals(1, settingsOpened)
     }
 
     @Test
@@ -134,16 +137,16 @@ class ShellTest {
         advance(400)
         val sidebar = switcher.getChildAt(1)
         assertTrue(sidebar.top >= 0 && sidebar.bottom <= switcher.height)
-        assertTrue(sidebar.scrollY > 0)
+        assertTrue((sidebar as ViewGroup).getChildAt(1).scrollY > 0)
         shot("many")
     }
 
     @Test
     fun choosingServices() {
-        panel.open(StreamApp.STARTERS, isLocked = false)
+        panel.open()
         advance(400)
         shot("services")
-        tap(200f, 363f)
+        tap(200f, 243f)
         assertEquals(listOf(StreamApp.ZEE5), toggled)
         assertEquals(0, belowTouched)
         panel.close()

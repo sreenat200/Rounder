@@ -7,6 +7,7 @@ import android.graphics.drawable.RippleDrawable
 import android.content.res.ColorStateList
 import android.os.Build
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
@@ -27,6 +28,8 @@ class EdgeSwitcher(
     private val onPick: (StreamApp) -> Unit,
     private val onLongPick: (StreamApp, View) -> Unit,
     private val onAdd: () -> Unit,
+    private val onSettings: () -> Unit,
+    private val onNowPlaying: () -> Unit,
 ) : FrameLayout(context) {
 
     var isOpen = false
@@ -53,11 +56,26 @@ class EdgeSwitcher(
         setPadding(dp(8), dp(8), dp(8), dp(8))
     }
 
-    private val sidebar = ScrollView(context).apply {
+    private val scroll = ScrollView(context).apply {
         isVerticalScrollBarEnabled = false
         overScrollMode = OVER_SCROLL_NEVER
-        clipToOutline = true
         addView(list)
+    }
+
+    /** The cover of whatever is playing. It stays put while the services below it scroll. */
+    private val nowPlaying = ImageButton(context).apply {
+        contentDescription = context.getString(R.string.now_playing)
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        clipToOutline = true
+        visibility = GONE
+        setOnClickListener { onNowPlaying() }
+    }
+
+    private val sidebar = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        clipToOutline = true
+        addView(nowPlaying, LinearLayout.LayoutParams(dp(48), dp(48)).apply { setMargins(dp(8), dp(8), dp(8), 0) })
+        addView(scroll, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, 1f))
         background = rounded(0xF20E0E12.toInt(), dp(22f)).apply { setStroke(dp(1), white(0.08f)) }
         elevation = dp(16f)
         visibility = INVISIBLE
@@ -77,16 +95,31 @@ class EdgeSwitcher(
     fun setServices(services: List<StreamApp>) {
         list.removeAllViews()
         buttons = services.associateWith { SwitchButton(it) }
-        val add = ImageButton(context).apply {
-            setImageResource(R.drawable.ic_add)
-            contentDescription = context.getString(R.string.add_services)
-            background = RippleDrawable(ColorStateList.valueOf(white(0.16f)), null, rounded(-1, dp(14f)))
-            setOnClickListener { onAdd() }
-        }
-        (buttons.values + add).forEachIndexed { i, button ->
+        val tools = listOf(
+            tool(R.drawable.ic_add, R.string.add_services, onAdd),
+            tool(R.drawable.ic_settings, R.string.settings, onSettings),
+        )
+        (buttons.values + tools).forEachIndexed { i, button ->
             list.addView(button, LinearLayout.LayoutParams(dp(48), dp(48)).apply { if (i > 0) topMargin = dp(4) })
         }
         active?.let(::setActive)
+    }
+
+    private fun tool(icon: Int, label: Int, onClick: () -> Unit) = ImageButton(context).apply {
+        setImageResource(icon)
+        contentDescription = context.getString(label)
+        background = RippleDrawable(ColorStateList.valueOf(white(0.16f)), null, rounded(-1, dp(14f)))
+        setOnClickListener { onClick() }
+    }
+
+    /** Shows the cover of what is playing, or nothing for null. */
+    fun setNowPlaying(track: Player.Track?) {
+        nowPlaying.visibility = if (track == null) GONE else VISIBLE
+        if (track == null) return
+        nowPlaying.background = rounded(white(0.11f), dp(14f)).apply { setStroke(dp(2), track.app.accent) }
+        val inset = dp(if (track.art != null) 2 else 12)
+        nowPlaying.setPadding(inset, inset, inset, inset)
+        if (track.art != null) nowPlaying.setImageBitmap(track.art) else nowPlaying.setImageResource(R.drawable.ic_note)
     }
 
     fun setActive(app: StreamApp) {
@@ -104,8 +137,8 @@ class EdgeSwitcher(
         if (sidebar.visibility != VISIBLE) sidebar.translationX = hiddenX()
         sidebar.visibility = VISIBLE
         // With many services the list scrolls; start where the current one can be seen.
-        sidebar.doOnLayout {
-            buttons[active]?.let { sidebar.scrollTo(0, it.top - sidebar.height / 2 + it.height / 2) }
+        scroll.doOnLayout {
+            buttons[active]?.let { scroll.scrollTo(0, it.top - scroll.height / 2 + it.height / 2) }
         }
         sidebar.animate().translationX(0f).alpha(1f).setDuration(280).setInterpolator(SPRING).withEndAction(null)
     }
@@ -180,7 +213,10 @@ class EdgeSwitcher(
             addView(ImageView(context).apply { setImageDrawable(app.drawable(context)) }, LayoutParams(dp(24), dp(24), Gravity.CENTER))
             addView(mark, LayoutParams(dp(3), dp(22), Gravity.START or Gravity.CENTER_VERTICAL))
             isSelected = false
-            setOnClickListener { onPick(app) }
+            setOnClickListener {
+                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                onPick(app)
+            }
             setOnLongClickListener { onLongPick(app, this); true }
         }
 

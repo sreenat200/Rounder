@@ -82,5 +82,7 @@ enum class StreamApp(
 
     companion object {
         val STARTERS = entries.take(7)
+
+        fun named(name: String?) = entries.find { it.name == name }
     }
 }

@@ -4,6 +4,10 @@ name: Try on emulator
 
 on:
   workflow_dispatch:
+    inputs:
+      services:
+        description: "Service names from StreamApp.kt, separated by spaces"
+        default: "NETFLIX YOUTUBE HOTSTAR STREMIO ZEE5 PRIME SPOTIFY NETFLIX"
 
 permissions:
   contents: read
@@ -20,11 +24,6 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew --console=plain :app:assembleRelease
-      - name: Check every service's address
-        run: |
-          grep -oE 'https://[^"]+' app/src/main/java/com/rounder/app/StreamApp.kt | xargs -P 8 -I{} \
-            curl -sSL -m 20 -o /dev/null -A 'Mozilla/5.0 (Android 14; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0' \
-            -w 'RESULT %{http_code} {} -> %{url_effective}\n' {} || true
       - name: Allow hardware acceleration
         run: sudo chmod 666 /dev/kvm
       - run: python3 -m pip install --quiet --break-system-packages pillow
@@ -35,7 +34,9 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: false
-          script: bash .github/try-on-emulator.sh
+          script: bash .github/try-on-emulator.sh app/build/outputs/apk/release/app-x86_64-release.apk "$SERVICES"
+        env:
+          SERVICES: ${{ inputs.services }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

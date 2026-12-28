@@ -27,8 +27,8 @@ function leftovers() {
 }
 
 function hidden() {
-  return [...document.querySelectorAll("[style*='display: none !important']")]
-    .map((e) => `<${e.localName}> ${[...e.querySelectorAll("a, button, [role=button]")].length} controls «${e.textContent.replace(/\s+/g, " ").trim().slice(0, 120)}»`).slice(0, 8);
+  return [...document.querySelectorAll("[data-rounder-hidden]")]
+    .map((e) => `<${e.localName}> ${[...e.querySelectorAll("a, button, [role=button]")].length} controls «${e.textContent.replace(/\s+/g, " ").trim().slice(0, 120)}»`).slice(0, 12);
 }
 
 (async () => {

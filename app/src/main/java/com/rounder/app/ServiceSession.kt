@@ -34,7 +34,11 @@ class ServiceSession(
     private class Page(val session: GeckoSession) {
         var canGoBack = false
         var media: MediaSession? = null
+        var state: GeckoSession.SessionState? = null
     }
+
+    /** Where the person was when the site was put to sleep. */
+    private var saved: GeckoSession.SessionState? = null
 
     private val pages = ArrayDeque<Page>()
 
@@ -54,7 +58,7 @@ class ServiceSession(
 
     val session: GeckoSession get() = pages.last().session
 
-    /** Android reclaimed the site's memory while it was away. */
+    /** The site isn't loaded: Rounder put it to sleep, or Android reclaimed its memory. */
     val needsRestart: Boolean get() = pages.isEmpty() || !session.isOpen
 
     init {
@@ -66,10 +70,29 @@ class ServiceSession(
         failed = false
         val page = newPage()
         page.session.open(runtime)
-        Engine.whenReady { if (page.session.isOpen) page.session.loadUri(app.url) }
+        val state = saved
+        saved = null
+        Engine.whenReady {
+            if (!page.session.isOpen) Unit
+            else if (state != null) page.session.restoreState(state)
+            else page.session.loadUri(app.url)
+        }
     }
 
-    /** Brings the site to life in front, restarting it if Android reclaimed its memory. */
+    /** Frees the memory a site in the background is using. It comes back to the same page. */
+    fun sleep() {
+        if (needsRestart) return
+        saved = pages.first().state
+        close()
+        hasPainted = false
+        failed = false
+        isFullscreen = false
+    }
+
+    /** A sign-in window is open, and would be lost if the site went to sleep. */
+    val isBusy: Boolean get() = pages.size > 1
+
+    /** Brings the site to life in front, restarting it if it isn't loaded. */
     fun resume() {
         if (needsRestart) {
             pages.clear()
@@ -79,15 +102,17 @@ class ServiceSession(
         session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
     }
 
-    fun background() {
+    fun background(keepMusic: Boolean) {
         if (pages.isEmpty()) return
-        if (session.isOpen) session.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
-        if (app.keepsPlaying) return
-        pages.forEach { it.media?.pause() }
-        if (session.isOpen) session.setActive(false)
+        if (!app.keepsPlaying || !keepMusic) pages.forEach { it.media?.pause() }
+        if (!session.isOpen) return
+        // Hidden pages stop drawing and slow their timers, which is what saves battery.
+        session.setActive(false)
+        session.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
     }
 
     fun close() {
+        Player.forget(this)
         pages.forEach { it.session.close() }
         pages.clear()
     }
@@ -132,6 +157,8 @@ class ServiceSession(
         val session = GeckoSession()
         val page = Page(session)
         session.settings.apply(layout)
+        // Sites then know they are running as an app, and leave out their "install me" offers.
+        session.settings.displayMode = GeckoSessionSettings.DISPLAY_MODE_STANDALONE
         session.promptDelegate = SitePrompts(activity)
         session.navigationDelegate = Navigation(page)
         session.contentDelegate = Content(page)
@@ -139,17 +166,13 @@ class ServiceSession(
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 if (success) painted()
             }
+
+            override fun onSessionStateChange(session: GeckoSession, state: GeckoSession.SessionState) {
+                page.state = state
+            }
         }
         session.permissionDelegate = Permissions
-        session.setMediaSessionDelegate(object : MediaSession.Delegate {
-            override fun onActivated(session: GeckoSession, mediaSession: MediaSession) {
-                page.media = mediaSession
-            }
-
-            override fun onDeactivated(session: GeckoSession, mediaSession: MediaSession) {
-                page.media = null
-            }
-        })
+        session.setMediaSessionDelegate(Player.delegateFor(this) { page.media = it })
         pages.addLast(page)
         return page
     }
@@ -200,12 +223,15 @@ class ServiceSession(
 
         override fun onCrash(session: GeckoSession) = lost()
 
-        override fun onKill(session: GeckoSession) = lost()
+        override fun onKill(session: GeckoSession) {
+            // Android needed the memory. Nothing was wrong with the page, so return to it later.
+            saved = pages.firstOrNull()?.state
+            lost()
+        }
 
         private fun lost() {
             if (page !in pages) return
-            pages.forEach { it.session.close() }
-            pages.clear()
+            close()
             hasPainted = false
             isFullscreen = false
             activity.onSiteLost(this@ServiceSession)

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Opens each service from the sidebar in turn and keeps a screenshot of it.
+# Opens services one after another and keeps a screenshot and the memory used after each.
 # A small copy of each screenshot also goes in the log as base64.
+# Usage: try-on-emulator.sh APK "SERVICE..." [seconds per service]
 set -uo pipefail
 mkdir -p shots
 app=com.rounder.app
-adb install -r app/build/outputs/apk/release/app-x86_64-release.apk || exit 1
+adb install -r "$1" || exit 1
 adb logcat -c
 adb shell settings put global hide_error_dialogs 1 # the emulator's own home screen often stalls
 
@@ -22,32 +23,33 @@ P
 )"
 }
 
+# Adds up every process Rounder has, in MB.
+memory() {
+  echo "MEMORY $1 $(adb shell dumpsys meminfo | sed -n '/Total PSS by process/,/Total PSS by OOM/p' | grep "$app" |
+    sed -E 's/^ *([0-9,]+)K.*/\1/; s/,//g' | awk '{ total += $1; n++ } END { printf "%d MB in %d processes", total / 1024, n }')"
+}
+
 size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
 density=$(adb shell wm density | grep -oE '[0-9]+' | tail -1)
 middle=$(( ${size#*x} / 2 ))
 dp() { echo $(( $1 * density / 160 )); }
+sidebar() { adb shell input swipe 8 $middle "$(dp 100)" $middle 150; sleep 1.2; }
+# A sidebar button by its place from the top. The seven services come first, then + and settings.
+button() { adb shell input tap "$(dp 44)" $(( middle + (2 * $1 - 8) * $(dp 26) )); }
 
-adb shell am start -W -n $app/.MainActivity
-sleep 1; shot 0-launch
-sleep 25; shot 1-Netflix
-
-# Opens the sidebar and taps one of its eight buttons, which are 52dp apart around the middle.
-open_and_tap() {
-  adb shell input swipe 8 $middle "$(dp 100)" $middle 150
-  sleep 1.2
-  adb shell input tap "$(dp 44)" $(( middle + (2 * $1 - 7) * $(dp 26) ))
-}
-
-n=2
-for name in YouTube JioHotstar Stremio ZEE5 Prime Spotify; do
-  open_and_tap $(( n - 1 ))
-  sleep 20; shot "$n-$name"
-  n=$((n + 1))
+adb shell am start -W -n $app/.MainActivity | grep -E 'TotalTime|WaitTime'
+for name in $2; do
+  adb shell am start -n $app/.MainActivity --es service "$name" > /dev/null
+  sleep "${3:-15}"
+  shot "$name"
+  memory "$name"
 done
-# Netflix is already running, so it should be there at once.
-open_and_tap 0; sleep 3; shot 8-Netflix-again
-adb shell input swipe 8 $middle "$(dp 100)" $middle 150; sleep 1.2; shot 9-sidebar
-adb shell input tap "$(dp 44)" $(( middle + 7 * $(dp 26) )); sleep 2; shot 10-services
+sidebar; shot sidebar
+button 8; sleep 1.5; shot settings
+adb shell input keyevent BACK; sleep 1
+sidebar; button 7; sleep 1.5; shot services
+adb shell input keyevent BACK; sleep 1
+adb shell dumpsys gfxinfo $app | grep -E 'Total frames|Janky frames:|percentile'
 
 adb logcat -d > shots/log.txt
 grep -E "FATAL EXCEPTION|Fatal signal|AndroidRuntime" -A 12 shots/log.txt | head -60

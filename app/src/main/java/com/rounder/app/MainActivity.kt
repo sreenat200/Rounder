@@ -1,6 +1,9 @@
 package com.rounder.app
 
+import android.content.ComponentCallbacks2
+import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.media.audiofx.AudioEffect
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -14,7 +17,6 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.edit
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -27,7 +29,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var web: GeckoView
     private lateinit var cover: LaunchCover
     private lateinit var switcher: EdgeSwitcher
-    private lateinit var panel: ServicesPanel
+    private lateinit var servicesPanel: ServicesPanel
+    private lateinit var settingsPanel: SettingsPanel
+    private lateinit var playerPanel: PlayerPanel
     private lateinit var lock: AppLock
 
     private val unlock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -35,27 +39,47 @@ class MainActivity : ComponentActivity() {
     }
 
     private val services = mutableListOf<StreamApp>()
-    private val running = mutableMapOf<StreamApp, ServiceSession>()
+
+    /** Every service opened so far, the most recently used last. Some may be asleep. */
+    private val running = LinkedHashMap<StreamApp, ServiceSession>()
     private var current: ServiceSession? = null
     private var coveredAt = 0L
-    private val prefs by lazy { getSharedPreferences("rounder", MODE_PRIVATE) }
+    private val settings by lazy { Settings(this) }
 
     /** Some pages never report that they have drawn. Don't hold the launch screen forever. */
     private val giveUpWaiting = Runnable { if (current?.failed == false) cover.reveal() }
+    private val trimToLimit = Runnable { keepAwake(settings.openLimit) }
+    private val trimToOne = Runnable { keepAwake(1) }
+    private val showNowPlaying = { switcher.setNowPlaying(Player.track) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(null) // sites are not saved in the instance state, so start clean
+        Player.init(applicationContext)
         val bars = SystemBarStyle.dark(0)
         enableEdgeToEdge(bars, bars)
 
         web = GeckoView(this).apply { coverUntilFirstPaint(BG) }
         cover = LaunchCover(this) { retry() }
-        switcher = EdgeSwitcher(this, onPick = ::pick, onLongPick = ::showMenu, onAdd = ::showPanel)
-        panel = ServicesPanel(this, onToggle = ::toggle, onLock = ::setLock)
+        switcher = EdgeSwitcher(this, onPick = ::pick, onLongPick = ::showMenu, onAdd = {
+            switcher.hide()
+            servicesPanel.open()
+        }, onSettings = {
+            switcher.hide()
+            settingsPanel.open()
+        }, onNowPlaying = {
+            switcher.hide()
+            playerPanel.open()
+        })
+        servicesPanel = ServicesPanel(this, chosen = { services }, onToggle = ::toggle)
+        settingsPanel = SettingsPanel(this, settings, SettingsActions())
+        playerPanel = PlayerPanel(this) {
+            playerPanel.close()
+            pick(it)
+        }
         lock = AppLock(this) { unlock.launch(it) }
         root = FrameLayout(this).apply {
             setBackgroundColor(BG)
-            for (view in listOf(web, cover, switcher, panel, lock)) {
+            for (view in listOf(web, cover, switcher, settingsPanel, servicesPanel, playerPanel, lock)) {
                 addView(view, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
             }
         }
@@ -74,52 +98,98 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this) {
             when {
                 lock.visibility == View.VISIBLE -> moveTaskToBack(true)
-                panel.isOpen -> panel.close()
+                playerPanel.isOpen -> playerPanel.close()
+                servicesPanel.isOpen -> servicesPanel.close()
+                settingsPanel.isOpen -> settingsPanel.close()
                 switcher.isOpen -> switcher.hide()
                 current?.goBack() == true -> Unit
                 else -> moveTaskToBack(true) // keeps every site alive for next time
             }
         }
 
-        useFastestRefreshRate()
+        useRefreshRate()
+        switcher.cueHidden = !settings.edgeLine
+        Player.listen(showNowPlaying)
 
-        val saved = prefs.getString(SERVICES, null)?.split(",")?.mapNotNull(::service).orEmpty()
-        services += saved.ifEmpty { StreamApp.STARTERS }
+        services += settings.services
         switcher.setServices(services)
-        open(prefs.getString(LAST, null)?.let(::service)?.takeIf { it in services } ?: services.first())
+        open(requested(intent) ?: (settings.first ?: settings.last)?.takeIf { it in services } ?: services.first())
         switcher.show(forMs = 1300)
     }
 
-    private fun service(name: String) = StreamApp.entries.find { it.name == name }
+    /** The notification opens the service that is playing. */
+    private fun requested(intent: Intent) = StreamApp.named(intent.getStringExtra(EXTRA_SERVICE))
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        requested(intent)?.let(::pick)
+    }
 
     /** Many phones hold apps at 60 frames a second unless they ask for more. */
-    private fun useFastestRefreshRate() {
+    private fun useRefreshRate() {
         @Suppress("DEPRECATION") // the replacement needs Android 11
         val display = windowManager.defaultDisplay
         val now = display.mode
         val best = display.supportedModes
             .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
             .maxByOrNull { it.refreshRate } ?: return
-        window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+        window.attributes = window.attributes.apply { preferredDisplayModeId = if (settings.fastScreen) best.modeId else 0 }
     }
 
-    private fun showPanel() {
-        switcher.hide()
-        panel.open(services, prefs.getBoolean(LOCK, false))
+    /** Puts services to sleep until at most [limit] are loaded, the longest unused first. Music is left playing. */
+    private fun keepAwake(limit: Int): Int {
+        val awake = running.values.filter { !it.needsRestart }
+        val idle = awake.filter { it !== current && !it.isBusy && Player.track?.takeIf { t -> t.isPlaying }?.site !== it }
+        val extra = idle.take((awake.size - limit).coerceAtLeast(0))
+        extra.forEach { it.sleep() }
+        return extra.size
     }
+
+    private inner class SettingsActions : SettingsPanel.Actions {
+        override fun chooseServices() = servicesPanel.open()
+        override fun setLock(on: Boolean) = this@MainActivity.setLock(on)
+        override fun openLimitChanged() {
+            keepAwake(settings.openLimit)
+        }
+        override fun freeMemory() {
+            val closed = keepAwake(1)
+            say(if (closed == 0) getString(R.string.nothing_to_free) else resources.getQuantityString(R.plurals.freed, closed, closed))
+        }
+        override fun fastScreenChanged() = useRefreshRate()
+        override fun edgeLineChanged() = applyCue()
+        override fun textSizeChanged() = Engine.setTextSize(settings.textSize)
+        override fun clearCache() = Engine.clearCache { say(getString(R.string.cache_cleared)) }
+        override fun signOutEverywhere() = Engine.signOutEverywhere {
+            running.values.forEach { it.close() }
+            running.clear()
+            current = null
+            open(services.first())
+            say(getString(R.string.signed_out))
+        }
+        override fun openEqualizer() {
+            val panel = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
+                .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+                .putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+            // Equalizers only open for an app that asks for a result.
+            @Suppress("DEPRECATION") startActivityForResult(panel, 1)
+        }
+    }
+
+    private fun say(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
     private fun toggle(app: StreamApp): Boolean {
         if (app !in services) {
             services += app
         } else if (services.size == 1) {
-            Toast.makeText(this, R.string.keep_one, Toast.LENGTH_SHORT).show()
+            say(getString(R.string.keep_one))
             return true
         } else {
             services -= app
             if (app == current?.app) open(services.first())
             running.remove(app)?.close()
+            if (settings.first == app) settings.first = null
         }
-        prefs.edit { putString(SERVICES, services.joinToString(",") { it.name }) }
+        settings.services = services
         switcher.setServices(services)
         return app in services
     }
@@ -127,7 +197,7 @@ class MainActivity : ComponentActivity() {
     private fun setLock(on: Boolean): Boolean {
         val allowed = on && lock.isPossible
         if (on && !allowed) Toast.makeText(this, R.string.lock_needs_pin, Toast.LENGTH_LONG).show()
-        prefs.edit { putBoolean(LOCK, allowed) }
+        settings.lock = allowed
         hideFromRecents(allowed)
         return allowed
     }
@@ -144,11 +214,15 @@ class MainActivity : ComponentActivity() {
     private fun open(app: StreamApp) {
         current?.let {
             if (it.isFullscreen) it.goBack()
-            it.background()
+            it.background(settings.backgroundMusic)
         }
-        val site = running.getOrPut(app) { ServiceSession(app, this, Engine.get(this), layoutFor(app)) }
+        val site = running.remove(app) ?: ServiceSession(app, this, Engine.get(this), layoutFor(app))
+        running[app] = site // back at the end, as the most recently used
         current = site
-        prefs.edit { putString(LAST, app.name) }
+        settings.last = app
+        // After the switch has finished drawing, so freeing memory can't make it stutter.
+        root.removeCallbacks(trimToLimit)
+        root.postDelayed(trimToLimit, 1500)
         switcher.setActive(app)
         bringForward(site)
     }
@@ -196,7 +270,7 @@ class MainActivity : ComponentActivity() {
             menu.add(0, 3, 2, R.string.desktop_site).setCheckable(true).isChecked = wantsDesktop(app)
             setOnMenuItemClickListener { item ->
                 if (item.itemId == 3) {
-                    prefs.edit { putBoolean(DESKTOP + app.name, !item.isChecked) }
+                    settings.setDesktopSite(app, !item.isChecked)
                     running[app]?.layout = layoutFor(app)
                 }
                 if (app != current?.app) open(app)
@@ -213,7 +287,7 @@ class MainActivity : ComponentActivity() {
 
     /** Tablets get full sites, phones get phone layouts, unless the person chose for this service. */
     private fun wantsDesktop(app: StreamApp) =
-        prefs.getBoolean(DESKTOP + app.name, resources.configuration.smallestScreenWidthDp >= 600)
+        settings.desktopSite(app, default = resources.configuration.smallestScreenWidthDp >= 600)
 
     private fun layoutFor(app: StreamApp) = when {
         wantsDesktop(app) -> ServiceSession.Layout.DESKTOP
@@ -257,13 +331,18 @@ class MainActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             if (on) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars())
         }
-        switcher.cueHidden = on
+        applyCue()
         ViewCompat.requestApplyInsets(root)
+    }
+
+    private fun applyCue() {
+        switcher.cueHidden = !settings.edgeLine || current?.isFullscreen == true
     }
 
     override fun onStart() {
         super.onStart()
-        val locks = prefs.getBoolean(LOCK, false)
+        root.removeCallbacks(trimToOne)
+        val locks = settings.lock
         hideFromRecents(locks)
         lock.onEnter(locks)
         current?.let { if (it.needsRestart) bringForward(it) else it.resume() }
@@ -272,13 +351,25 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         lock.onLeave()
-        current?.background()
+        current?.background(settings.backgroundMusic)
+        root.postDelayed(trimToOne, 5 * 60_000)
     }
 
-    private companion object {
-        const val LAST = "last"
-        const val DESKTOP = "desktop."
-        const val SERVICES = "services"
-        const val LOCK = "lock"
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Android is short of memory. Giving some up now is what keeps Rounder from being closed.
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) keepAwake(1)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        root.removeCallbacks(trimToOne)
+        Player.unlisten(showNowPlaying)
+        playerPanel.close()
+        running.values.forEach { it.close() }
+    }
+
+    companion object {
+        const val EXTRA_SERVICE = "service"
     }
 }
