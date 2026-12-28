@@ -1,0 +1,19 @@
+/* Install prompts with a known place, hidden before they are ever drawn. */
+.native-cta, .navigation__native-cta /* Apple Music, Apple TV */,
+[class*="mbDwnldHeader_app_header"] /* manoramaMAX */,
+.footerApps /* Gaana */ {
+  display: none !important;
+}
+
+/* Browser habits that an app doesn't have. */
+* {
+  -webkit-tap-highlight-color: transparent !important;
+}
+html {
+  scrollbar-width: none !important;
+}
+a, button, [role="button"], img {
+  -webkit-touch-callout: none;
+  -moz-user-select: none;
+  user-select: none;
+}

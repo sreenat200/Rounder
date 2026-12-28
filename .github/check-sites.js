@@ -4,6 +4,7 @@ const { firefox } = require("playwright");
 const fs = require("fs");
 const root = __dirname + "/../app/src/main/";
 const blocker = fs.readFileSync(root + "assets/no-app-prompts/content.js", "utf8");
+const css = fs.readFileSync(root + "assets/no-app-prompts/content.css", "utf8");
 const services = [...fs.readFileSync(root + "java/com/rounder/app/StreamApp.kt", "utf8")
   .matchAll(/^ {4}([A-Z0-9]+)\("[^"]+", "(https:[^"]+)"/gm)].map((m) => [m[1], m[2]])
   .filter(([name]) => !process.argv[2] || process.argv[2].split(",").includes(name));
@@ -25,6 +26,11 @@ function leftovers() {
   return found.slice(0, 8);
 }
 
+function hidden() {
+  return [...document.querySelectorAll("[style*='display: none !important']")]
+    .map((e) => `<${e.localName}> ${[...e.querySelectorAll("a, button, [role=button]")].length} controls «${e.textContent.replace(/\s+/g, " ").trim().slice(0, 120)}»`).slice(0, 8);
+}
+
 (async () => {
   const browser = await firefox.launch({ firefoxUserPrefs: { "ui.primaryPointerCapabilities": 1, "ui.allPointerCapabilities": 1 } });
   const queue = [...services];
@@ -39,10 +45,13 @@ function leftovers() {
         const page = await context.newPage();
         const answer = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
         await page.waitForTimeout(5000);
-        if (process.env.RAW !== "1") await page.addScriptTag({ content: blocker });
+        if (process.env.RAW !== "1") {
+          await page.addStyleTag({ content: css });
+          await page.addScriptTag({ content: blocker });
+        }
         await page.waitForTimeout(3000);
         const left = await page.evaluate(leftovers);
-        console.log(`SITE ${name} ${answer.status()} ${page.url()} "${(await page.title()).slice(0, 70)}"` + left.map((l) => `\n  LEFT ${l}`).join(""));
+        console.log(`SITE ${name} ${answer.status()} ${page.url()} "${(await page.title()).slice(0, 70)}"` + left.map((l) => `\n  LEFT ${l}`).join("") + (await page.evaluate(hidden)).map((l) => `\n  HID ${l}`).join(""));
       } catch (error) {
         console.log(`SITE ${name} FAILED ${url} ${error.message.split("\n")[0]}`);
       }

@@ -1,10 +1,32 @@
 {
   "manifest_version": 2,
-  "name": "No app prompts",
-  "version": "1.0",
-  "description": "Hides the banners and pop-ups that ask you to install a service's own app.",
-  "browser_specific_settings": { "gecko": { "id": "no-app-prompts@rounder.app" } },
+  "name": "App feel",
+  "version": "1.1",
+  "description": "Hides prompts to install a service's own app, and browser touches such as grey tap flashes.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "no-app-prompts@rounder.app"
+    }
+  },
   "content_scripts": [
-    { "matches": ["https://*/*"], "js": ["content.js"], "run_at": "document_end" }
+    {
+      "matches": [
+        "https://*/*"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_end"
+    }
   ]
 }
