@@ -1,0 +1,14 @@
+/* See hotstar.js. */
+.rounder-open-app {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 24px 0 0;
+  padding: 14px 20px;
+  border-radius: 12px;
+  background: #fff;
+  color: #0b0b10;
+  font: 600 16px/20px sans-serif;
+  text-align: center;
+  text-decoration: none;
+}

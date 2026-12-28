@@ -23,6 +23,8 @@ const NOT_NOW = /^(not now|no,? thanks|maybe later|later|dismiss|close|cancel|sk
 const LEGAL = /©|copyright|privacy|terms of|all rights reserved/i;
 
 const textOf = (element) => element.textContent.replace(/\s+/g, " ").trim();
+// Rounder's own button, and the notice it belongs to. See hotstar.js.
+const KEEP = "[data-rounder-keep]";
 const asksForApp = (control) => control.matches(STORE_LINKS) || ASKS.test(textOf(control));
 
 function floating(element) {
@@ -95,7 +97,7 @@ function bannerAround(line) {
 function linesAboutTheApp() {
   const found = document.evaluate('//body//text()[contains(., "app") or contains(., "App") or contains(., "APP")]', document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
   return Array.from({ length: found.snapshotLength }, (_, i) => found.snapshotItem(i))
-    .filter((node) => node.data.length < 120 && !node.parentElement.closest("script, style, noscript, [data-rounder-hidden]"))
+    .filter((node) => node.data.length < 120 && !node.parentElement.closest(`script, style, noscript, [data-rounder-hidden], ${KEEP}`))
     .map((node) => node.parentElement);
 }
 
@@ -118,7 +120,7 @@ function sweep() {
   for (const footer of document.querySelectorAll("footer, [role=contentinfo]")) {
     if (footer.getClientRects().length && isSmallPrint(footer)) hide(footer);
   }
-  const asks = [...document.querySelectorAll(CONTROLS)].filter((e) => e.textContent.length < 400 && ASKS.test(textOf(e)));
+  const asks = [...document.querySelectorAll(CONTROLS)].filter((e) => e.textContent.length < 400 && ASKS.test(textOf(e)) && !e.closest(KEEP));
   for (const link of new Set([...document.querySelectorAll(STORE_LINKS), ...asks])) {
     if (!link.getClientRects().length) continue; // already hidden
     const box = floating(link);

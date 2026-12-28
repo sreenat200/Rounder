@@ -76,6 +76,24 @@ class ShellTest {
     }
 
     @Test
+    fun hotstarButtonOpensItsAppOrTheStore() {
+        val context = root.context.applicationContext as Application
+        openOwnApp(context, StreamApp.HOTSTAR)
+        assertEquals("https://play.google.com/store/apps/details?id=in.startv.hotstar", shadowOf(context).nextStartedActivity.dataString)
+
+        val screen = android.content.ComponentName("in.startv.hotstar", "in.startv.hotstar.Main")
+        shadowOf(context.packageManager).apply {
+            addActivityIfNotPresent(screen)
+            addIntentFilterForActivity(screen, android.content.IntentFilter(android.content.Intent.ACTION_MAIN).apply { addCategory(android.content.Intent.CATEGORY_LAUNCHER) })
+        }
+        openOwnApp(context, StreamApp.HOTSTAR)
+        assertEquals(screen, shadowOf(context).nextStartedActivity.component)
+
+        openOwnApp(context, StreamApp.NETFLIX)
+        assertEquals("only services that need it", null, shadowOf(context).nextStartedActivity)
+    }
+
+    @Test
     fun libraryClosesOnceSomethingIsChosen() {
         val site = "https://open.spotify.com"
         assertFalse(ServiceSession.leavesLibrary("$site/#rounder-library"))

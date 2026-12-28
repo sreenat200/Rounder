@@ -14,6 +14,7 @@ import com.rounder.app.StreamApp.Group.WORLD
  * @param logo its own app icon; `.github/get-logos.js` fetches the current ones
  * @param playsOnlyOnDesktop its phone site won't play video and points at its own app instead, so
  *   it is asked for the full site, still laid out for the phone's width
+ * @param ownApp the package of its own app, where some plans only play there
  */
 enum class StreamApp(
     val label: String,
@@ -22,10 +23,11 @@ enum class StreamApp(
     val group: Group,
     @DrawableRes val logo: Int,
     val playsOnlyOnDesktop: Boolean = false,
+    val ownApp: String? = null,
 ) {
     NETFLIX("Netflix", "https://www.netflix.com/", 0xFFE50914.toInt(), WORLD, R.drawable.logo_netflix, playsOnlyOnDesktop = true),
     YOUTUBE("YouTube", "https://www.youtube.com/", 0xFFFF0000.toInt(), WORLD, R.drawable.logo_youtube),
-    HOTSTAR("JioHotstar", "https://www.hotstar.com/in", 0xFF3898FF.toInt(), INDIA, R.drawable.logo_hotstar),
+    HOTSTAR("JioHotstar", "https://www.hotstar.com/in", 0xFF3898FF.toInt(), INDIA, R.drawable.logo_hotstar, ownApp = "in.startv.hotstar"),
     STREMIO("Stremio", "https://web.stremio.com/", 0xFF7B5BF5.toInt(), WORLD, R.drawable.logo_stremio),
     ZEE5("ZEE5", "https://www.zee5.com/", 0xFFA855F7.toInt(), INDIA, R.drawable.logo_zee5),
     PRIME("Prime Video", "https://www.primevideo.com/", 0xFF00A8E1.toInt(), WORLD, R.drawable.logo_prime, playsOnlyOnDesktop = true),

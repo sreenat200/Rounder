@@ -207,7 +207,9 @@ class ServiceSession(
 
         override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
             if (isWebPage(request.uri)) return null
-            if (request.hasUserGesture) handOver(request.uri)
+            if (request.hasUserGesture) {
+                if (request.uri == OPEN_APP) openOwnApp(activity, app) else handOver(request.uri)
+            }
             return GeckoResult.fromValue(AllowOrDeny.DENY)
         }
 
@@ -301,6 +303,9 @@ class ServiceSession(
     }
 
     companion object {
+        /** The address of the button hotstar.js adds. It can only open the service's own app. */
+        private const val OPEN_APP = "rounder:open-app"
+
         // spotify.js uses these too.
         private const val LIBRARY = "#rounder-library"
         private const val CLOSE_LIBRARY = "#rounder-close"
