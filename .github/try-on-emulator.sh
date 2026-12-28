@@ -9,7 +9,10 @@ adb() { timeout "${limit:-45}" "$(type -P adb)" "$@" < /dev/null || { echo "adb 
 limit=150 adb install -r "$1" || exit 1
 adb logcat -c
 "$(type -P adb)" logcat -b all < /dev/null > shots/log.txt 2>/dev/null & # kept as it happens, in case Android itself goes down
-adb shell settings put global hide_error_dialogs 1 # the emulator's own home screen often stalls
+adb shell settings put global hide_error_dialogs 1
+
+# The emulator's own home screen often stalls, and its message would block the taps.
+clear_messages() { adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null; sleep 1; }
 
 shot() {
   adb exec-out screencap -p > "shots/$1.png"
@@ -35,7 +38,7 @@ size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
 density=$(adb shell wm density | grep -oE '[0-9]+' | tail -1)
 middle=$(( ${size#*x} / 2 ))
 dp() { echo $(( $1 * density / 160 )); }
-sidebar() { adb shell input swipe 8 $middle "$(dp 100)" $middle 150; sleep 1.2; }
+sidebar() { clear_messages; adb shell input swipe 8 $middle "$(dp 100)" $middle 150; sleep 1.2; }
 # A sidebar button by its place from the top. The seven services come first, then + and settings.
 button() { adb shell input tap "$(dp 44)" $(( middle + (2 * $1 - 8) * $(dp 26) )); }
 
@@ -43,6 +46,7 @@ adb shell am start -W -n $app/.MainActivity | grep -E 'TotalTime|WaitTime'
 for name in $2; do
   adb shell am start -n $app/.MainActivity --es service "$name" > /dev/null
   sleep "${3:-15}"
+  clear_messages
   shot "$name"
   if [ "${MEASURE_MEMORY:-true}" = true ]; then memory "$name"; fi
   echo "STATE $name $(adb shell "uptime; grep -E 'MemAvailable|SwapFree' /proc/meminfo; pidof system_server" | tr -s '\n ' ' ')"
