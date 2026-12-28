@@ -19,6 +19,7 @@ const VERB = /^(open|get|get it|install|install now|download|download now|use ap
 // The same banner when all of it is one link.
 const WHOLE = /^(get|open|use|install|download)\b.{0,60}\bapp\W*(open|get|install|download)$/i;
 const REFUSES = /\b(no|not|later|close|dismiss|cancel|skip|continue|stay|web|browser|privacy|terms)\b|^[x×✕✖]$/i;
+const NOT_NOW = /^(not now|no,? thanks|maybe later|later|dismiss|close|cancel|skip|got it)$/i;
 const LEGAL = /©|copyright|privacy|terms of|all rights reserved/i;
 
 const textOf = (element) => element.textContent.replace(/\s+/g, " ").trim();
@@ -49,6 +50,25 @@ function isJustAPrompt(box) {
   });
 }
 
+const nameOf = (control) => control.getAttribute("aria-label") || textOf(control) || control.title || "";
+
+// A bubble that offers the app or "Not now" and nothing else. It can be part of a tab bar, as when
+// Spotify answers a tap on Your Library, so it is looked for from the inside out.
+function bubbleAround(link) {
+  let bubble = null;
+  let isWhole = false; // the bubble floats by itself, so anything with more text around it isn't part of it
+  for (let box = link.parentElement; box && box !== document.body; box = box.parentElement) {
+    if (box.matches("main, nav, header, [role=navigation], [role=tablist]")) break;
+    if (box.querySelector("video, audio, input, nav, form, main, [role=navigation], [role=tablist], [role=tab], [role=slider]")) break;
+    if (isWhole && textOf(box) !== textOf(bubble)) break;
+    const others = [...box.querySelectorAll(CONTROLS)].filter((control) => !asksForApp(control));
+    if (textOf(box).length > 300 || !others.every((control) => NOT_NOW.test(nameOf(control)))) break;
+    if (others.length) bubble = box;
+    if (bubble && /absolute|fixed/.test(getComputedStyle(box).position)) isWhole = true;
+  }
+  return bubble;
+}
+
 // Spotify and others put their player or tabs in a <footer>, so look for the small print.
 function isSmallPrint(footer) {
   return LEGAL.test(footer.textContent) && !floating(footer) &&
@@ -62,7 +82,7 @@ function bannerAround(line) {
     if (box.matches("main, nav, header, [role=navigation], [role=tablist]") || textOf(box).length > 200) break;
     if (box.querySelector("video, audio, input, nav, form, main, h1, [role=navigation], [role=tablist], [role=slider]")) break;
     const controls = [...box.querySelectorAll(CONTROLS), ...(box.matches(CONTROLS) ? [box] : [])];
-    const names = controls.map((control) => control.getAttribute("aria-label") || textOf(control) || control.title || "");
+    const names = controls.map(nameOf);
     const goes = controls.some((control, i) => asksForApp(control) || VERB.test(names[i]) || WHOLE.test(names[i])) ||
       // Some buttons are only styled to look like one.
       [...box.querySelectorAll("div, span")].some((e) => !e.childElementCount && VERB.test(textOf(e)));
@@ -102,8 +122,13 @@ function sweep() {
   for (const link of new Set([...document.querySelectorAll(STORE_LINKS), ...asks])) {
     if (!link.getClientRects().length) continue; // already hidden
     const box = floating(link);
+    const bubble = bubbleAround(link);
     if (box && isJustAPrompt(box)) {
       hidePrompt(box);
+    } else if (bubble) {
+      hidePrompt(bubble);
+      // Lets the site put it away too, so that it doesn't wait for an answer. Links could lead elsewhere.
+      [...bubble.querySelectorAll("button")].find((button) => NOT_NOW.test(nameOf(button)))?.click();
     } else {
       hide(link);
     }

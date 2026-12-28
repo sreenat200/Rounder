@@ -1,0 +1,28 @@
+# Run by hand from the Actions tab to see how a page comes out at phone size.
+name: Look at site
+on:
+  workflow_dispatch:
+    inputs:
+      urls:
+        description: "Addresses separated by spaces"
+        required: true
+      widths:
+        description: "Widths to try the full site at"
+        default: "412 800"
+      words:
+        description: "Words to look for in the site's scripts"
+        default: ""
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm install --no-save playwright && npx playwright install --with-deps firefox
+      - run: node .github/look-at-site.js "$URLS" "$WIDTHS" "$WORDS"
+        env:
+          URLS: ${{ inputs.urls }}
+          WIDTHS: ${{ inputs.widths }}
+          WORDS: ${{ inputs.words }}
