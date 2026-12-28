@@ -12,8 +12,8 @@ android {
         applicationId = "com.rounder.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     // The browser engine is large, so each phone type gets its own APK.
@@ -30,6 +30,16 @@ android {
         // A shared test key, so a newer test build installs over an older one. Not for the Play Store.
         getByName("debug") {
             storeFile = file("debug.keystore")
+        }
+    }
+
+    buildTypes {
+        release {
+            // What people install: faster than the debug build, and its saved sign-ins can't be read over USB.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 

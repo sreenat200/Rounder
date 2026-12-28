@@ -59,9 +59,9 @@ class SitePrompts(private val activity: Activity) : PromptDelegate {
         }
     }
 
-    /** Sign-in windows (Google, Apple, Facebook) arrive as pop-ups. */
+    /** Only asked about pop-ups nobody tapped for. Sign-in windows follow a tap, so they still open. */
     override fun onPopupPrompt(session: GeckoSession, prompt: PopupPrompt): GeckoResult<PromptResponse> =
-        GeckoResult.fromValue(prompt.confirm(AllowOrDeny.ALLOW))
+        GeckoResult.fromValue(prompt.confirm(AllowOrDeny.DENY))
 
     private fun dialog(
         prompt: BasePrompt,

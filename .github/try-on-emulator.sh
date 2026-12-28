@@ -4,8 +4,9 @@
 set -uo pipefail
 mkdir -p shots
 app=com.rounder.app
-adb install -r app/build/outputs/apk/debug/app-x86_64-debug.apk || exit 1
+adb install -r app/build/outputs/apk/release/app-x86_64-release.apk || exit 1
 adb logcat -c
+adb shell settings put global hide_error_dialogs 1 # the emulator's own home screen often stalls
 
 shot() {
   adb exec-out screencap -p > "shots/$1.png"
@@ -30,19 +31,23 @@ adb shell am start -W -n $app/.MainActivity
 sleep 1; shot 0-launch
 sleep 25; shot 1-Netflix
 
-# Sidebar order, counted from its middle button; the buttons are 52dp apart.
-# Netflix comes again at the end to show that returning to a running service is instant.
-n=2
-for entry in YouTube:-2 JioHotstar:-1 Stremio:0 ZEE5:1 Prime:2 Spotify:3 Netflix-again:-3; do
-  name=${entry%%:*}; place=${entry##*:}
+# Opens the sidebar and taps one of its eight buttons, which are 52dp apart around the middle.
+open_and_tap() {
   adb shell input swipe 8 $middle "$(dp 100)" $middle 150
-  sleep 0.8
-  [ $n = 2 ] && shot sidebar && adb shell input swipe 8 $middle "$(dp 100)" $middle 150 && sleep 0.8
-  adb shell input tap "$(dp 44)" $(( middle + place * $(dp 52) ))
-  case $name in Netflix-again) sleep 1 ;; *) sleep 20 ;; esac
-  shot "$n-$name"
+  sleep 1.2
+  adb shell input tap "$(dp 44)" $(( middle + (2 * $1 - 7) * $(dp 26) ))
+}
+
+n=2
+for name in YouTube JioHotstar Stremio ZEE5 Prime Spotify; do
+  open_and_tap $(( n - 1 ))
+  sleep 20; shot "$n-$name"
   n=$((n + 1))
 done
+# Netflix is already running, so it should be there at once.
+open_and_tap 0; sleep 3; shot 8-Netflix-again
+adb shell input swipe 8 $middle "$(dp 100)" $middle 150; sleep 1.2; shot 9-sidebar
+adb shell input tap "$(dp 44)" $(( middle + 7 * $(dp 26) )); sleep 2; shot 10-services
 
 adb logcat -d > shots/log.txt
 grep -E "FATAL EXCEPTION|Fatal signal|AndroidRuntime" -A 12 shots/log.txt | head -60

@@ -10,10 +10,12 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
+import androidx.core.view.doOnLayout
 import kotlin.math.abs
-import kotlin.math.min
 
 /**
  * The auto-hiding sidebar on the left edge. It covers the whole screen but only takes touches that
@@ -24,6 +26,7 @@ class EdgeSwitcher(
     context: Context,
     private val onPick: (StreamApp) -> Unit,
     private val onLongPick: (StreamApp, View) -> Unit,
+    private val onAdd: () -> Unit,
 ) : FrameLayout(context) {
 
     var isOpen = false
@@ -36,7 +39,8 @@ class EdgeSwitcher(
             updateCue()
         }
 
-    private val buttons = StreamApp.entries.associateWith { SwitchButton(it) }
+    private var active: StreamApp? = null
+    private var buttons = emptyMap<StreamApp, SwitchButton>()
 
     private val cue = View(context).apply {
         background = rounded(white(0.38f), dp(99f))
@@ -44,9 +48,16 @@ class EdgeSwitcher(
         setOnClickListener { show() }
     }
 
-    private val sidebar = LinearLayout(context).apply {
+    private val list = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(8), dp(8), dp(8), dp(8))
+    }
+
+    private val sidebar = ScrollView(context).apply {
+        isVerticalScrollBarEnabled = false
+        overScrollMode = OVER_SCROLL_NEVER
+        clipToOutline = true
+        addView(list)
         background = rounded(0xF20E0E12.toInt(), dp(22f)).apply { setStroke(dp(1), white(0.08f)) }
         elevation = dp(16f)
         visibility = INVISIBLE
@@ -60,13 +71,28 @@ class EdgeSwitcher(
 
     init {
         addView(cue, LayoutParams(dp(4), dp(56), Gravity.START or Gravity.CENTER_VERTICAL).apply { leftMargin = dp(5) })
-        buttons.values.forEachIndexed { i, button ->
-            sidebar.addView(button, LinearLayout.LayoutParams(dp(48), dp(48)).apply { if (i > 0) topMargin = dp(4) })
-        }
-        addView(sidebar, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.START or Gravity.CENTER_VERTICAL).apply { leftMargin = dp(12) })
+        addView(sidebar, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.START or Gravity.CENTER_VERTICAL).apply { setMargins(dp(12), dp(10), 0, dp(10)) })
     }
 
-    fun setActive(app: StreamApp) = buttons.forEach { (key, button) -> button.isSelected = key == app }
+    fun setServices(services: List<StreamApp>) {
+        list.removeAllViews()
+        buttons = services.associateWith { SwitchButton(it) }
+        val add = ImageButton(context).apply {
+            setImageResource(R.drawable.ic_add)
+            contentDescription = context.getString(R.string.add_services)
+            background = RippleDrawable(ColorStateList.valueOf(white(0.16f)), null, rounded(-1, dp(14f)))
+            setOnClickListener { onAdd() }
+        }
+        (buttons.values + add).forEachIndexed { i, button ->
+            list.addView(button, LinearLayout.LayoutParams(dp(48), dp(48)).apply { if (i > 0) topMargin = dp(4) })
+        }
+        active?.let(::setActive)
+    }
+
+    fun setActive(app: StreamApp) {
+        active = app
+        buttons.forEach { (key, button) -> button.isSelected = key == app }
+    }
 
     /** Opens the sidebar. It closes by itself after [forMs] without a touch. */
     fun show(forMs: Long = 4000) {
@@ -77,6 +103,10 @@ class EdgeSwitcher(
         updateCue()
         if (sidebar.visibility != VISIBLE) sidebar.translationX = hiddenX()
         sidebar.visibility = VISIBLE
+        // With many services the list scrolls; start where the current one can be seen.
+        sidebar.doOnLayout {
+            buttons[active]?.let { sidebar.scrollTo(0, it.top - sidebar.height / 2 + it.height / 2) }
+        }
         sidebar.animate().translationX(0f).alpha(1f).setDuration(280).setInterpolator(SPRING).withEndAction(null)
     }
 
@@ -133,14 +163,6 @@ class EdgeSwitcher(
         return true
     }
 
-    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-        // Seven 48dp buttons need 376dp; shrink them a little on short landscape screens.
-        val room = MeasureSpec.getSize(heightSpec) - dp(16 + 16 + 6 * 4)
-        val size = min(dp(48), room / buttons.size).coerceAtLeast(dp(32))
-        buttons.values.forEach { it.layoutParams.height = size }
-        super.onMeasure(widthSpec, heightSpec)
-    }
-
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         // Android's back swipe starts on this edge too. The system lets an app keep up to 200dp of it.
@@ -155,7 +177,7 @@ class EdgeSwitcher(
 
         init {
             contentDescription = app.label
-            addView(ImageView(context).apply { setImageResource(app.icon) }, LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            addView(ImageView(context).apply { setImageDrawable(app.drawable(context)) }, LayoutParams(dp(24), dp(24), Gravity.CENTER))
             addView(mark, LayoutParams(dp(3), dp(22), Gravity.START or Gravity.CENTER_VERTICAL))
             isSelected = false
             setOnClickListener { onPick(app) }

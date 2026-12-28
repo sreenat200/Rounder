@@ -32,6 +32,9 @@ class ShellTest {
     private lateinit var root: FrameLayout
     private lateinit var cover: LaunchCover
     private lateinit var switcher: EdgeSwitcher
+    private lateinit var panel: ServicesPanel
+    private val toggled = mutableListOf<StreamApp>()
+    private var added = 0
 
     @Before
     fun setUp() {
@@ -39,8 +42,10 @@ class ShellTest {
         root = FrameLayout(activity).apply { setBackgroundColor(BG) }
         val site = View(activity).apply { setOnTouchListener { _, _ -> belowTouched++; true } }
         cover = LaunchCover(activity) {}
-        switcher = EdgeSwitcher(activity, onPick = { picked += it }, onLongPick = { _, _ -> })
-        listOf(site, cover, switcher).forEach { root.addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }
+        switcher = EdgeSwitcher(activity, onPick = { picked += it }, onLongPick = { _, _ -> }, onAdd = { added++ })
+        switcher.setServices(StreamApp.STARTERS)
+        panel = ServicesPanel(activity, onToggle = { toggled += it; true }, onLock = { it })
+        listOf(site, cover, switcher, panel).forEach { root.addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }
         activity.setContentView(root)
         advance(50)
     }
@@ -106,8 +111,9 @@ class ShellTest {
     fun everyButtonPicksItsApp() {
         switcher.show()
         advance(400)
-        StreamApp.entries.indices.forEach { i -> tap(44f, midY + (i - 3) * 52f) }
-        assertEquals(StreamApp.entries.toList(), picked)
+        repeat(8) { i -> tap(44f, midY + (i - 3.5f) * 52f) }
+        assertEquals(StreamApp.STARTERS, picked)
+        assertEquals(1, added)
     }
 
     @Test
@@ -118,6 +124,40 @@ class ShellTest {
         val sidebar = switcher.getChildAt(1)
         assertTrue(sidebar.top >= 0 && sidebar.bottom <= switcher.height)
         shot("landscape")
+    }
+
+    @Test
+    fun aLongListScrollsToTheCurrentService() {
+        switcher.setServices(StreamApp.entries)
+        switcher.setActive(StreamApp.TIDAL)
+        switcher.show()
+        advance(400)
+        val sidebar = switcher.getChildAt(1)
+        assertTrue(sidebar.top >= 0 && sidebar.bottom <= switcher.height)
+        assertTrue(sidebar.scrollY > 0)
+        shot("many")
+    }
+
+    @Test
+    fun choosingServices() {
+        panel.open(StreamApp.STARTERS, isLocked = false)
+        advance(400)
+        shot("services")
+        tap(200f, 363f)
+        assertEquals(listOf(StreamApp.ZEE5), toggled)
+        assertEquals(0, belowTouched)
+        panel.close()
+        advance(400)
+        assertFalse(panel.isOpen)
+    }
+
+    @Test
+    fun everyServiceHasASecureAddressAndAnIcon() {
+        StreamApp.entries.forEach {
+            assertTrue(it.label, it.url.startsWith("https://"))
+            assertTrue(it.label, it.icon != 0 || it.mark.isNotEmpty())
+            it.drawable(root.context)
+        }
     }
 
     @Test

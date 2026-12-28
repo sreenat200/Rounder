@@ -20,8 +20,17 @@ class ServiceSession(
     val app: StreamApp,
     private val activity: MainActivity,
     private val runtime: GeckoRuntime,
-    desktopSite: Boolean,
+    layout: Layout,
 ) {
+    /** Which version of a site to ask for, and how wide to lay it out. */
+    enum class Layout(val userAgent: Int, val viewport: Int) {
+        PHONE(GeckoSessionSettings.USER_AGENT_MODE_MOBILE, GeckoSessionSettings.VIEWPORT_MODE_MOBILE),
+
+        /** The full site, laid out for the phone's own width. */
+        FITTED(GeckoSessionSettings.USER_AGENT_MODE_DESKTOP, GeckoSessionSettings.VIEWPORT_MODE_MOBILE),
+        DESKTOP(GeckoSessionSettings.USER_AGENT_MODE_DESKTOP, GeckoSessionSettings.VIEWPORT_MODE_DESKTOP),
+    }
+
     private class Page(val session: GeckoSession) {
         var canGoBack = false
         var media: MediaSession? = null
@@ -37,10 +46,10 @@ class ServiceSession(
     var isFullscreen = false
         private set
 
-    var desktopSite = desktopSite
+    var layout = layout
         set(value) {
             field = value
-            pages.forEach { it.session.settings.applyMode(value) }
+            pages.forEach { it.session.settings.apply(value) }
         }
 
     val session: GeckoSession get() = pages.last().session
@@ -57,7 +66,7 @@ class ServiceSession(
         failed = false
         val page = newPage()
         page.session.open(runtime)
-        page.session.loadUri(app.url)
+        Engine.whenReady { if (page.session.isOpen) page.session.loadUri(app.url) }
     }
 
     /** Brings the site to life in front, restarting it if Android reclaimed its memory. */
@@ -67,12 +76,20 @@ class ServiceSession(
             start()
         }
         session.setActive(true)
+        session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
     }
 
     fun background() {
-        if (pages.isEmpty() || app.keepsPlaying) return
+        if (pages.isEmpty()) return
+        if (session.isOpen) session.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
+        if (app.keepsPlaying) return
         pages.forEach { it.media?.pause() }
         if (session.isOpen) session.setActive(false)
+    }
+
+    fun close() {
+        pages.forEach { it.session.close() }
+        pages.clear()
     }
 
     fun reload() {
@@ -106,15 +123,15 @@ class ServiceSession(
         page.session.close()
     }
 
-    private fun GeckoSessionSettings.applyMode(desktop: Boolean) {
-        userAgentMode = if (desktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE
-        viewportMode = if (desktop) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+    private fun GeckoSessionSettings.apply(layout: Layout) {
+        userAgentMode = layout.userAgent
+        viewportMode = layout.viewport
     }
 
     private fun newPage(): Page {
         val session = GeckoSession()
         val page = Page(session)
-        session.settings.applyMode(desktopSite)
+        session.settings.apply(layout)
         session.promptDelegate = SitePrompts(activity)
         session.navigationDelegate = Navigation(page)
         session.contentDelegate = Content(page)
@@ -149,13 +166,13 @@ class ServiceSession(
         }
 
         override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
-            if (Uri.parse(request.uri).scheme?.lowercase() in WEB_SCHEMES) return null
-            // "Open in app" links: follow them only when the person tapped one.
-            if (request.hasUserGesture) openInstalledApp(request.uri)
+            if (isWebPage(request.uri)) return null
+            if (request.hasUserGesture) handOver(request.uri)
             return GeckoResult.fromValue(AllowOrDeny.DENY)
         }
 
-        override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession> {
+        override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
+            if (!isWebPage(uri)) return null
             val popup = newPage() // GeckoView opens it once it has been returned
             activity.window.decorView.post { activity.onPageStackChanged(this@ServiceSession) }
             return GeckoResult.fromValue(popup.session)
@@ -195,15 +212,23 @@ class ServiceSession(
         }
     }
 
-    private fun openInstalledApp(uri: String) {
+    /** False for links into other apps and for app stores, which services use to push their own app. */
+    private fun isWebPage(uri: String): Boolean {
+        val parsed = Uri.parse(uri)
+        val host = parsed.host.orEmpty().lowercase()
+        return parsed.scheme?.lowercase() in WEB_SCHEMES && STORE_HOSTS.none { host == it || host.endsWith(".$it") }
+    }
+
+    /** Paying for a plan can need a UPI app, so payment, phone and mail links still leave Rounder. */
+    private fun handOver(uri: String) {
         try {
-            val intent = Intent.parseUri(uri, Intent.URI_INTENT_SCHEME).apply {
-                // A web page must not be able to aim at an app's private screens.
-                addCategory(Intent.CATEGORY_BROWSABLE)
-                component = null
-                selector = null
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
+            val intent = Intent.parseUri(uri, Intent.URI_INTENT_SCHEME)
+            if (intent.data?.scheme?.lowercase() !in HAND_OVER_SCHEMES) return
+            // A web page must not be able to aim at an app's private screens.
+            intent.addCategory(Intent.CATEGORY_BROWSABLE)
+            intent.component = null
+            intent.selector = null
+            intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
             activity.startActivity(intent)
         } catch (_: ActivityNotFoundException) {
         } catch (_: java.net.URISyntaxException) {
@@ -225,5 +250,7 @@ class ServiceSession(
 
     private companion object {
         val WEB_SCHEMES = setOf("http", "https", "about", "blob", "data", "javascript")
+        val STORE_HOSTS = setOf("play.google.com", "apps.apple.com", "itunes.apple.com", "app.link", "onelink.me", "spotify.link")
+        val HAND_OVER_SCHEMES = setOf("upi", "tez", "gpay", "phonepe", "paytmmp", "credpay", "tel", "mailto")
     }
 }

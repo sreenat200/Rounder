@@ -19,7 +19,12 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew --console=plain :app:assembleDebug
+      - run: ./gradlew --console=plain :app:assembleRelease
+      - name: Check every service's address
+        run: |
+          grep -oE 'https://[^"]+' app/src/main/java/com/rounder/app/StreamApp.kt | xargs -P 8 -I{} \
+            curl -sSL -m 20 -o /dev/null -A 'Mozilla/5.0 (Android 14; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0' \
+            -w 'RESULT %{http_code} {} -> %{url_effective}\n' {} || true
       - name: Allow hardware acceleration
         run: sudo chmod 666 /dev/kvm
       - run: python3 -m pip install --quiet --break-system-packages pillow

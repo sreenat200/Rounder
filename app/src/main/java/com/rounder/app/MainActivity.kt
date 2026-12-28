@@ -1,22 +1,24 @@
 package com.rounder.app
 
 import android.content.pm.ActivityInfo
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.PopupMenu
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.edit
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoView
 
 class MainActivity : ComponentActivity() {
@@ -25,7 +27,14 @@ class MainActivity : ComponentActivity() {
     private lateinit var web: GeckoView
     private lateinit var cover: LaunchCover
     private lateinit var switcher: EdgeSwitcher
+    private lateinit var panel: ServicesPanel
+    private lateinit var lock: AppLock
 
+    private val unlock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        lock.onResult(it.resultCode == RESULT_OK)
+    }
+
+    private val services = mutableListOf<StreamApp>()
     private val running = mutableMapOf<StreamApp, ServiceSession>()
     private var current: ServiceSession? = null
     private var coveredAt = 0L
@@ -41,10 +50,12 @@ class MainActivity : ComponentActivity() {
 
         web = GeckoView(this).apply { coverUntilFirstPaint(BG) }
         cover = LaunchCover(this) { retry() }
-        switcher = EdgeSwitcher(this, onPick = ::pick, onLongPick = ::showMenu)
+        switcher = EdgeSwitcher(this, onPick = ::pick, onLongPick = ::showMenu, onAdd = ::showPanel)
+        panel = ServicesPanel(this, onToggle = ::toggle, onLock = ::setLock)
+        lock = AppLock(this) { unlock.launch(it) }
         root = FrameLayout(this).apply {
             setBackgroundColor(BG)
-            for (view in listOf(web, cover, switcher)) {
+            for (view in listOf(web, cover, switcher, panel, lock)) {
                 addView(view, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
             }
         }
@@ -62,15 +73,67 @@ class MainActivity : ComponentActivity() {
 
         onBackPressedDispatcher.addCallback(this) {
             when {
+                lock.visibility == View.VISIBLE -> moveTaskToBack(true)
+                panel.isOpen -> panel.close()
                 switcher.isOpen -> switcher.hide()
                 current?.goBack() == true -> Unit
                 else -> moveTaskToBack(true) // keeps every site alive for next time
             }
         }
 
-        val last = StreamApp.entries.find { it.name == prefs.getString(LAST, null) } ?: StreamApp.NETFLIX
-        open(last)
+        useFastestRefreshRate()
+
+        val saved = prefs.getString(SERVICES, null)?.split(",")?.mapNotNull(::service).orEmpty()
+        services += saved.ifEmpty { StreamApp.STARTERS }
+        switcher.setServices(services)
+        open(prefs.getString(LAST, null)?.let(::service)?.takeIf { it in services } ?: services.first())
         switcher.show(forMs = 1300)
+    }
+
+    private fun service(name: String) = StreamApp.entries.find { it.name == name }
+
+    /** Many phones hold apps at 60 frames a second unless they ask for more. */
+    private fun useFastestRefreshRate() {
+        @Suppress("DEPRECATION") // the replacement needs Android 11
+        val display = windowManager.defaultDisplay
+        val now = display.mode
+        val best = display.supportedModes
+            .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: return
+        window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+    }
+
+    private fun showPanel() {
+        switcher.hide()
+        panel.open(services, prefs.getBoolean(LOCK, false))
+    }
+
+    private fun toggle(app: StreamApp): Boolean {
+        if (app !in services) {
+            services += app
+        } else if (services.size == 1) {
+            Toast.makeText(this, R.string.keep_one, Toast.LENGTH_SHORT).show()
+            return true
+        } else {
+            services -= app
+            if (app == current?.app) open(services.first())
+            running.remove(app)?.close()
+        }
+        prefs.edit { putString(SERVICES, services.joinToString(",") { it.name }) }
+        switcher.setServices(services)
+        return app in services
+    }
+
+    private fun setLock(on: Boolean): Boolean {
+        val allowed = on && lock.isPossible
+        if (on && !allowed) Toast.makeText(this, R.string.lock_needs_pin, Toast.LENGTH_LONG).show()
+        prefs.edit { putBoolean(LOCK, allowed) }
+        hideFromRecents(allowed)
+        return allowed
+    }
+
+    private fun hideFromRecents(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!on)
     }
 
     private fun pick(app: StreamApp) {
@@ -83,7 +146,7 @@ class MainActivity : ComponentActivity() {
             if (it.isFullscreen) it.goBack()
             it.background()
         }
-        val site = running.getOrPut(app) { ServiceSession(app, this, runtime(), wantsDesktop(app)) }
+        val site = running.getOrPut(app) { ServiceSession(app, this, Engine.get(this), layoutFor(app)) }
         current = site
         prefs.edit { putString(LAST, app.name) }
         switcher.setActive(app)
@@ -134,7 +197,7 @@ class MainActivity : ComponentActivity() {
             setOnMenuItemClickListener { item ->
                 if (item.itemId == 3) {
                     prefs.edit { putBoolean(DESKTOP + app.name, !item.isChecked) }
-                    running[app]?.desktopSite = !item.isChecked
+                    running[app]?.layout = layoutFor(app)
                 }
                 if (app != current?.app) open(app)
                 val site = running.getValue(app)
@@ -148,7 +211,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun wantsDesktop(app: StreamApp) = prefs.getBoolean(DESKTOP + app.name, app.desktopSite)
+    /** Tablets get full sites, phones get phone layouts, unless the person chose for this service. */
+    private fun wantsDesktop(app: StreamApp) =
+        prefs.getBoolean(DESKTOP + app.name, resources.configuration.smallestScreenWidthDp >= 600)
+
+    private fun layoutFor(app: StreamApp) = when {
+        wantsDesktop(app) -> ServiceSession.Layout.DESKTOP
+        app.playsOnlyOnDesktop -> ServiceSession.Layout.FITTED
+        else -> ServiceSession.Layout.PHONE
+    }
 
     // Called by the running sites.
 
@@ -192,21 +263,22 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        val locks = prefs.getBoolean(LOCK, false)
+        hideFromRecents(locks)
+        lock.onEnter(locks)
         current?.let { if (it.needsRestart) bringForward(it) else it.resume() }
     }
 
     override fun onStop() {
         super.onStop()
+        lock.onLeave()
         current?.background()
     }
-
-    private fun runtime() = sharedRuntime ?: GeckoRuntime.create(applicationContext).also { sharedRuntime = it }
 
     private companion object {
         const val LAST = "last"
         const val DESKTOP = "desktop."
-
-        /** GeckoView allows one runtime per process. */
-        var sharedRuntime: GeckoRuntime? = null
+        const val SERVICES = "services"
+        const val LOCK = "lock"
     }
 }

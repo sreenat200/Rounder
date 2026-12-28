@@ -1,0 +1,10 @@
+{
+  "manifest_version": 2,
+  "name": "No app prompts",
+  "version": "1.0",
+  "description": "Hides the banners and pop-ups that ask you to install a service's own app.",
+  "browser_specific_settings": { "gecko": { "id": "no-app-prompts@rounder.app" } },
+  "content_scripts": [
+    { "matches": ["https://*/*"], "js": ["content.js"], "run_at": "document_end" }
+  ]
+}

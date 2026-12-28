@@ -6,4 +6,16 @@
     <string name="reload">Reload</string>
     <string name="start_page">Go to start page</string>
     <string name="desktop_site">Desktop site</string>
+    <string name="your_services">Your services</string>
+    <string name="your_services_hint">Tap to add or remove a service from the sidebar. Removing one keeps you signed in.</string>
+    <string name="done">Done</string>
+    <string name="add_services">Add services</string>
+    <string name="group_india">From India</string>
+    <string name="group_world">Worldwide</string>
+    <string name="group_music">Music</string>
+    <string name="lock_title">Lock Rounder</string>
+    <string name="lock_hint">Ask for your fingerprint, face or phone PIN to open the app.</string>
+    <string name="lock_needs_pin">Set a screen lock on your phone first.</string>
+    <string name="keep_one">Keep at least one service.</string>
+    <string name="unlock">Unlock</string>
 </resources>
