@@ -35,7 +35,6 @@ enum class StreamApp(
     SUNNXT("Sun NXT", "https://www.sunnxt.com/", 0xFFE4572E.toInt(), INDIA, R.drawable.logo_sunnxt),
     AHA("aha", "https://www.aha.video/", 0xFFFF5A1F.toInt(), INDIA, R.drawable.logo_aha),
     MANORAMAMAX("manoramaMAX", "https://www.manoramamax.com/", 0xFFD9232E.toInt(), INDIA, R.drawable.logo_manoramamax),
-    MXPLAYER("MX Player", "https://www.mxplayer.in/", 0xFF1F7AE0.toInt(), INDIA, R.drawable.logo_mxplayer),
     HOICHOI("hoichoi", "https://www.hoichoi.tv/", 0xFFE0162B.toInt(), INDIA, R.drawable.logo_hoichoi),
     LIONSGATE("Lionsgate Play", "https://lionsgateplay.com/", 0xFFB88A1B.toInt(), INDIA, R.drawable.logo_lionsgate),
     SHEMAROOME("ShemarooMe", "https://www.shemaroome.com/", 0xFFC2185B.toInt(), INDIA, R.drawable.logo_shemaroome),
@@ -79,6 +78,9 @@ enum class StreamApp(
     companion object {
         val STARTERS = entries.take(7)
 
-        fun named(name: String?) = entries.find { it.name == name }
+        /** Services that became part of another one. MX Player's site now sends people to Prime Video. */
+        private val MOVED = mapOf("MXPLAYER" to PRIME)
+
+        fun named(name: String?) = entries.find { it.name == name } ?: MOVED[name]
     }
 }

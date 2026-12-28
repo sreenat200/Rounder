@@ -10,7 +10,7 @@ class Settings(context: Context) {
     private val activityManager = context.getSystemService(ActivityManager::class.java)
 
     var services: List<StreamApp>
-        get() = prefs.getString("services", null)?.split(",")?.mapNotNull(StreamApp::named).orEmpty().ifEmpty { StreamApp.STARTERS }
+        get() = prefs.getString("services", null)?.split(",")?.mapNotNull(StreamApp::named)?.distinct().orEmpty().ifEmpty { StreamApp.STARTERS }
         set(value) = prefs.edit { putString("services", value.joinToString(",") { it.name }) }
 
     var last: StreamApp?

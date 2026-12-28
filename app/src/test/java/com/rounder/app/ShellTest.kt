@@ -76,6 +76,17 @@ class ShellTest {
     }
 
     @Test
+    fun mxPlayerBecomesPrimeVideo() {
+        val prefs = root.context.getSharedPreferences("rounder", android.content.Context.MODE_PRIVATE)
+        prefs.edit().putString("services", "ZEE5,PRIME,MXPLAYER,SPOTIFY").putString("last", "MXPLAYER").commit()
+        val settings = Settings(root.context)
+        assertEquals(listOf(StreamApp.ZEE5, StreamApp.PRIME, StreamApp.SPOTIFY), settings.services)
+        assertEquals(StreamApp.PRIME, settings.last)
+        prefs.edit().putString("services", "ZEE5,MXPLAYER").commit()
+        assertEquals(listOf(StreamApp.ZEE5, StreamApp.PRIME), settings.services)
+    }
+
+    @Test
     fun slowSiteSaysSoAndKeepsTheLaunchScreen() {
         cover.launch(StreamApp.NETFLIX)
         advance(100)

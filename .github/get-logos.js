@@ -4,7 +4,7 @@ const ids = {
   NETFLIX: "com.netflix.mediaclient", YOUTUBE: "com.google.android.youtube", HOTSTAR: "in.startv.hotstar",
   STREMIO: "com.stremio.one", ZEE5: "com.graymatrix.did", PRIME: "com.amazon.avod.thirdpartyclient",
   SPOTIFY: "com.spotify.music", SONYLIV: "com.sonyliv", SUNNXT: "com.suntv.sunnxt", AHA: "ahaflix.tv",
-  MANORAMAMAX: "com.mmtv.manoramamax.android", MXPLAYER: "com.mxtech.videoplayer.ad", HOICHOI: "com.viewlift.hoichoi",
+  MANORAMAMAX: "com.mmtv.manoramamax.android", HOICHOI: "com.viewlift.hoichoi",
   LIONSGATE: "com.lionsgateplay.videoapp", SHEMAROOME: "com.saranyu.shemarooworld", EROSNOW: "com.erosnow",
   ETVWIN: "com.etvwin.mobile", CHAUPAL: "com.chaupal", FANCODE: "com.dream11sportsguru",
   CRUNCHYROLL: "com.crunchyroll.crunchyroid", APPLETV: "com.apple.atve.androidtv.appletv", DISNEY: "com.disney.disneyplus",
