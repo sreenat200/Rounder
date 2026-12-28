@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "App feel",
-  "version": "1.2",
+  "version": "1.3",
   "description": "Hides prompts to install a service's own app, and browser touches such as grey tap flashes.",
   "browser_specific_settings": {
     "gecko": {

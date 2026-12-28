@@ -68,6 +68,6 @@ sleep 1
 grep -E " Rounder +:" shots/log.txt
 grep -E "FATAL EXCEPTION|Fatal signal" -A 12 shots/log.txt | cut -c1-220 | head -60
 echo "== Why Android stopped things"
-grep -iE "watchdog|lowmemorykiller|am_anr|ANR in|am_crash|am_low_memory|Out of memory|killed process|received signal" shots/log.txt | cut -c1-240 | head -50
+grep -E "WATCHDOG|Watchdog *:|am_watchdog|am_anr|ANR in|am_crash|am_kill|lowmemorykiller|Out of memory|surfaceflinger.*(signal|died|hang)|Service '(zygote|surfaceflinger)|DEBUG +: (signal|Abort|Cmdline|backtrace| +#0)" shots/log.txt | grep -v keystore2 | cut -c1-420 | head -60
 if grep -E "FATAL EXCEPTION|Fatal signal" -A 2 shots/log.txt | grep -q "$app"; then echo "CRASHED"; exit 1; fi
 adb shell pidof $app || { echo "The app is no longer running"; exit 1; }

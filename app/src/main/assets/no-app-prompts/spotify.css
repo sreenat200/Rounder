@@ -1,10 +1,17 @@
 /* The full site with only its library panel, at the width of a phone. See spotify.js. */
+.rounder-library,
 .rounder-library body {
   min-width: 0 !important;
+  width: 100% !important;
+  overflow: hidden !important;
   background: #121212 !important;
 }
 .rounder-library #main {
   visibility: hidden;
+}
+/* Anything wider than the screen would make the phone widen the whole page to fit it. */
+.rounder-library :has(> #Desktop_LeftSidebar_Id) > :not(#Desktop_LeftSidebar_Id) {
+  display: none !important;
 }
 .rounder-library #Desktop_LeftSidebar_Id {
   visibility: visible;

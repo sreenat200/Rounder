@@ -18,6 +18,13 @@ function showOnlyTheLibrary() {
     back.setAttribute("aria-label", "Back");
     back.addEventListener("click", () => { location.hash = CLOSE; });
     document.body.append(back);
+    let viewport = document.querySelector("meta[name=viewport]");
+    if (!viewport) {
+      viewport = document.createElement("meta");
+      viewport.name = "viewport";
+      document.head.append(viewport);
+    }
+    viewport.content = "width=device-width, initial-scale=1";
   });
   const start = location.pathname;
   const watch = setInterval(() => {

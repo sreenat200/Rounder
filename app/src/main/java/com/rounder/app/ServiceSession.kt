@@ -189,7 +189,7 @@ class ServiceSession(
     }
 
     private fun painted(page: Page) {
-        if (failed || hasPainted || !page.isSite) return
+        if (failed || hasPainted || !page.isSite || page !== pages.lastOrNull()) return
         hasPainted = true
         activity.onSiteReady(this)
     }

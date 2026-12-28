@@ -30,6 +30,7 @@ const agent = (full) => `Mozilla/5.0 (${full ? "X11; Linux x86_64" : "Android 14
   await library.waitForTimeout(7000);
   await library.evaluate(() => document.querySelector("#onetrust-close-btn-container button, .onetrust-close-btn-handler")?.click());
   await library.waitForTimeout(1000);
+  console.log("WIDTH", await library.evaluate(() => `${document.documentElement.scrollWidth} of ${innerWidth}, panel ${document.querySelector("#Desktop_LeftSidebar_Id").getBoundingClientRect().width}, viewport ${document.querySelector("meta[name=viewport]")?.content}`));
   await shot(library, "library");
   await library.evaluate(() => { history.pushState(null, "", "/playlist/37i9dQZF1DXcBWIGoYBM5M"); });
   await player.waitForTimeout(6000);
