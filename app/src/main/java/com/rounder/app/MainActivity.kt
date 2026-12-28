@@ -137,24 +137,21 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Puts services to sleep until at most [limit] are loaded, the longest unused first. Music is left playing. */
-    private fun keepAwake(limit: Int): Int {
-        val awake = running.values.filter { !it.needsRestart }
-        val idle = awake.filter { it !== current && !it.isBusy && Player.track?.takeIf { t -> t.isPlaying }?.owner !== it }
-        val extra = idle.take((awake.size - limit).coerceAtLeast(0))
-        extra.forEach { it.sleep() }
-        return extra.size
+    private fun keepAwake(limit: Int) {
+        val awake = running.values.count { !it.needsRestart }
+        idle().take((awake - limit).coerceAtLeast(0)).forEach { it.sleep() }
+    }
+
+    private fun idle() = running.values.filter {
+        it !== current && !it.needsRestart && !it.isBusy && Player.track?.takeIf { t -> t.isPlaying }?.owner !== it
     }
 
     private inner class SettingsActions : SettingsPanel.Actions {
         override fun chooseServices() = servicesPanel.open()
         override fun setLock(on: Boolean) = this@MainActivity.setLock(on)
-        override fun openLimitChanged() {
-            keepAwake(settings.openLimit)
-        }
-        override fun freeMemory() {
-            val closed = keepAwake(1)
-            say(if (closed == 0) getString(R.string.nothing_to_free) else resources.getQuantityString(R.plurals.freed, closed, closed))
-        }
+        override fun openLimitChanged() = keepAwake(settings.openLimit)
+        override fun freeMemory() = keepAwake(1)
+        override fun idleServices() = idle().size
         override fun fastScreenChanged() = useRefreshRate()
         override fun edgeLineChanged() = applyCue()
         override fun textSizeChanged() = Engine.setTextSize(settings.textSize)
@@ -190,6 +187,7 @@ class MainActivity : ComponentActivity() {
             if (settings.first == app) settings.first = null
         }
         settings.services = services
+        settingsPanel.refresh()
         switcher.setServices(services)
         return app in services
     }

@@ -210,7 +210,7 @@ class EdgeSwitcher(
 
         init {
             contentDescription = app.label
-            addView(ImageView(context).apply { setImageDrawable(app.drawable(context)) }, LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            addView(ImageView(context).apply { setImageResource(app.logo) }, LayoutParams(dp(30), dp(30), Gravity.CENTER))
             addView(mark, LayoutParams(dp(3), dp(22), Gravity.START or Gravity.CENTER_VERTICAL))
             isSelected = false
             setOnClickListener {

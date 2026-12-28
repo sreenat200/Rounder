@@ -158,8 +158,7 @@ class ShellTest {
     fun everyServiceHasASecureAddressAndAnIcon() {
         StreamApp.entries.forEach {
             assertTrue(it.label, it.url.startsWith("https://"))
-            assertTrue(it.label, it.icon != 0 || it.mark.isNotEmpty())
-            it.drawable(root.context)
+            root.context.getDrawable(it.logo)!!
         }
     }
 

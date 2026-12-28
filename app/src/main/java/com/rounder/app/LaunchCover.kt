@@ -74,7 +74,7 @@ class LaunchCover(context: Context, private val onRetry: () -> Unit) : FrameLayo
         setWillNotDraw(false)
         setBackgroundColor(BG)
         isClickable = true // nothing behind the cover should react to touches
-        addView(emblem, LayoutParams(dp(56), dp(56), Gravity.CENTER))
+        addView(emblem, LayoutParams(dp(72), dp(72), Gravity.CENTER))
         addView(problem, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply { topMargin = dp(112) })
         visibility = GONE
     }
@@ -116,7 +116,7 @@ class LaunchCover(context: Context, private val onRetry: () -> Unit) : FrameLayo
         alpha = 1f
         visibility = VISIBLE
         problem.visibility = GONE
-        emblem.setImageDrawable(app.drawable(context))
+        emblem.setImageResource(app.logo)
         accent = app.accent
         skeleton = isSkeleton
         updateGlow()

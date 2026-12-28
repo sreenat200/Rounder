@@ -5,7 +5,8 @@
 set -uo pipefail
 mkdir -p shots
 app=com.rounder.app
-adb install -r "$1" || exit 1
+adb() { timeout "${limit:-45}" "$(type -P adb)" "$@" < /dev/null || { echo "adb $1 ${2:-} gave up or failed" >&2; return 1; }; }
+limit=150 adb install -r "$1" || exit 1
 adb logcat -c
 adb shell settings put global hide_error_dialogs 1 # the emulator's own home screen often stalls
 
@@ -51,7 +52,7 @@ sidebar; button 7; sleep 1.5; shot services
 adb shell input keyevent BACK; sleep 1
 adb shell dumpsys gfxinfo $app | grep -E 'Total frames|Janky frames:|percentile'
 
-adb logcat -d > shots/log.txt
+adb logcat -d -t 6000 > shots/log.txt
 grep -E "FATAL EXCEPTION|Fatal signal|AndroidRuntime" -A 12 shots/log.txt | head -60
 if grep -qE "FATAL EXCEPTION|Fatal signal" shots/log.txt; then echo "CRASHED"; exit 1; fi
 adb shell pidof $app || { echo "The app is no longer running"; exit 1; }

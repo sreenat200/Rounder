@@ -25,17 +25,18 @@ class ServicesPanel(
 ) : Sheet(context, R.string.your_services) {
 
     private var columns = 1
+    override val widest get() = dp(1000)
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         // One column on a phone held upright, more when there is room.
         val fits = max(1, w / dp(320))
         if (fits == columns) return
         columns = fits
-        if (isOpen) post { rebuild() }
+        if (isOpen) post { refresh() }
     }
 
     override fun build() {
-        body.addView(text(context.getString(R.string.your_services_hint), 14f, white(0.72f)))
+        body.addView(text(context.getString(R.string.your_services_hint), 14f, white(0.62f)).apply { setPadding(dp(16), 0, dp(16), 0) })
         for (group in StreamApp.Group.entries) {
             section(group.title)
             val grid = GridLayout(context).apply { columnCount = columns }
@@ -68,7 +69,7 @@ class ServicesPanel(
         }
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(14), 0, dp(8), 0)
-        addView(ImageView(context).apply { setImageDrawable(app.drawable(context)) }, dp(30), dp(30))
+        addView(ImageView(context).apply { setImageResource(app.logo) }, dp(30), dp(30))
         addView(text(app.label, 16f).apply { setPadding(dp(16), 0, 0, 0) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         addView(tick)
         paint()

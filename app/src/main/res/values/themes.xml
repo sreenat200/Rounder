@@ -5,5 +5,11 @@
         <item name="android:colorBackground">@color/bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:colorAccent">@android:color/white</item>
+        <item name="android:alertDialogTheme">@style/Theme.Rounder.Dialog</item>
+    </style>
+    <style name="Theme.Rounder.Dialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog</item>
+        <item name="android:colorAccent">@android:color/white</item>
     </style>
 </resources>

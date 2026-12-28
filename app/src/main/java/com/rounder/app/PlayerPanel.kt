@@ -142,7 +142,7 @@ class PlayerPanel(context: Context, private val onOpenService: (StreamApp) -> Un
             close()
             return
         }
-        if (track.art != null) art.setImageBitmap(track.art) else art.setImageDrawable(track.app.drawable(context))
+        if (track.art != null) art.setImageBitmap(track.art) else art.setImageResource(track.app.logo)
         val inset = if (track.art != null) 0 else dp(40)
         art.setPadding(inset, inset, inset, inset)
         title.text = track.title
@@ -172,7 +172,7 @@ class PlayerPanel(context: Context, private val onOpenService: (StreamApp) -> Un
     private fun chooseTimer() {
         val minutes = listOf(0, 15, 30, 45, 60, 90)
         val names = minutes.map { if (it == 0) context.getString(R.string.off) else context.getString(R.string.minutes, it) }
-        AlertDialog.Builder(context, android.R.style.Theme_Material_Dialog_Alert)
+        AlertDialog.Builder(context)
             .setTitle(R.string.sleep_timer)
             .setItems(names.toTypedArray()) { _, which -> Player.setSleepTimer(minutes[which]) }
             .show()

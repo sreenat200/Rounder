@@ -64,7 +64,7 @@ function bannerAround(line) {
     const controls = [...box.querySelectorAll(CONTROLS), ...(box.matches(CONTROLS) ? [box] : [])];
     const names = controls.map((control) => control.getAttribute("aria-label") || textOf(control) || control.title || "");
     const goes = controls.some((control, i) => asksForApp(control) || VERB.test(names[i]) || WHOLE.test(names[i]));
-    if (controls.length > 4 || !names.every((name, i) => !name || asksForApp(controls[i]) || VERB.test(name) || REFUSES.test(name) || PITCH.test(name))) break;
+    if (controls.length > 4 || !names.every((name, i) => !name || asksForApp(controls[i]) || VERB.test(name) || REFUSES.test(name) || PITCH.test(name) || WHOLE.test(name))) break;
     if (goes) banner = box;
   }
   return banner;

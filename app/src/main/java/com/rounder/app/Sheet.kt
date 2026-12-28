@@ -10,29 +10,28 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Switch
 import android.widget.TextView
+import kotlin.math.max
 
-/** One of Rounder's own full-screen pages: a title, a Done button and a scrolling body. */
+/** One of Rounder's own full-screen pages: a back arrow, a title and a scrolling body. */
 @SuppressLint("ViewConstructor")
 abstract class Sheet(context: Context, title: Int) : FrameLayout(context) {
 
     var isOpen = false
         private set
 
-    protected val body = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(20), dp(8), dp(20), dp(32))
-    }
+    protected val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val scroll = ScrollView(context).apply {
         isVerticalScrollBarEnabled = false
         isFillViewport = true
         addView(body)
     }
+    private var group: LinearLayout? = null
 
     init {
         setBackgroundColor(BG)
@@ -40,18 +39,14 @@ abstract class Sheet(context: Context, title: Int) : FrameLayout(context) {
         visibility = GONE
         val header = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(20), dp(12), dp(12), dp(4))
-            addView(text(context.getString(title), 24f, bold = true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(Button(context).apply {
-                setText(R.string.done)
-                isAllCaps = false
-                textSize = 15f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(BG)
-                stateListAnimator = null
-                background = rounded(-1, dp(12f))
+            setPadding(dp(8), dp(8), dp(20), dp(8))
+            addView(ImageButton(context).apply {
+                setImageResource(R.drawable.ic_back)
+                contentDescription = context.getString(R.string.back)
+                background = RippleDrawable(ColorStateList.valueOf(white(0.16f)), null, rounded(-1, dp(24f)))
                 setOnClickListener { close() }
-            }, LinearLayout.LayoutParams(WRAP_CONTENT, dp(44)))
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(text(context.getString(title), 22f, bold = true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = dp(8) })
         }
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -60,29 +55,43 @@ abstract class Sheet(context: Context, title: Int) : FrameLayout(context) {
         }, MATCH_PARENT, MATCH_PARENT)
     }
 
+    /** Lines don't stretch across a tablet. */
+    protected open val widest get() = dp(640)
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val side = max(dp(16), (MeasureSpec.getSize(widthMeasureSpec) - widest) / 2)
+        if (body.paddingLeft != side) body.setPadding(side, dp(4), side, dp(32))
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     /** Fills [body] from scratch. */
     protected abstract fun build()
 
-    protected fun rebuild() {
+    /** Shows the current values, without losing the person's place. */
+    fun refresh() {
+        if (!isOpen) return
+        val place = scroll.scrollY
         body.removeAllViews()
+        group = null
         build()
+        scroll.post { scroll.scrollTo(0, place) }
     }
 
     open fun open() {
         if (isOpen) return
         isOpen = true
-        rebuild()
+        refresh()
         scroll.scrollTo(0, 0)
         visibility = VISIBLE
         alpha = 0f
-        translationY = dp(24f)
-        animate().alpha(1f).translationY(0f).setDuration(260).setInterpolator(SPRING).withEndAction(null)
+        translationX = dp(48f)
+        animate().alpha(1f).translationX(0f).setDuration(280).setInterpolator(SPRING).withEndAction(null)
     }
 
     open fun close() {
         if (!isOpen) return
         isOpen = false
-        animate().alpha(0f).translationY(dp(24f)).setDuration(180).setInterpolator(SPRING).withEndAction {
+        animate().alpha(0f).translationX(dp(48f)).setDuration(200).setInterpolator(SPRING).withEndAction {
             visibility = GONE
             body.removeAllViews()
         }
@@ -94,60 +103,77 @@ abstract class Sheet(context: Context, title: Int) : FrameLayout(context) {
         text = value
         textSize = size
         setTextColor(color)
-        if (bold) typeface = Typeface.DEFAULT_BOLD
+        if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
     protected fun section(title: Int) {
-        body.addView(text(context.getString(title), 17f, bold = true).apply { setPadding(0, dp(28), 0, dp(10)) })
+        body.addView(text(context.getString(title), 14f, white(0.62f), bold = true).apply { setPadding(dp(16), dp(24), dp(16), dp(8)) })
     }
 
-    private fun row(title: String, hint: String?, end: View?) = LinearLayout(context).apply {
+    /** Rows that belong together share one panel. */
+    protected fun group(title: Int?, rows: () -> Unit) {
+        if (title != null) section(title)
+        val panel = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(white(0.06f), dp(20f))
+            clipToOutline = true
+        }
+        body.addView(panel, MATCH_PARENT, WRAP_CONTENT)
+        group = panel
+        rows()
+    }
+
+    private fun row(title: String, value: String?, end: View?, isEnabled: Boolean = true) = LinearLayout(context).apply {
+        val panel = checkNotNull(group)
+        if (panel.childCount > 0) {
+            panel.addView(View(context).apply { setBackgroundColor(white(0.07f)) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply { leftMargin = dp(16) })
+        }
         gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = dp(60)
-        setPadding(dp(16), dp(12), dp(14), dp(12))
-        background = RippleDrawable(ColorStateList.valueOf(white(0.12f)), rounded(white(0.06f), dp(16f)), rounded(-1, dp(16f)))
+        minimumHeight = dp(if (value == null) 56 else 68)
+        setPadding(dp(16), dp(10), dp(16), dp(10))
+        background = RippleDrawable(ColorStateList.valueOf(white(0.12f)), null, rounded(-1, 0f))
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(text(title, 16f))
-            if (hint != null) addView(text(hint, 14f, white(0.72f)))
+            addView(text(title, 16f, white(if (isEnabled) 0.95f else 0.5f)))
+            if (value != null) addView(text(value, 14f, white(if (isEnabled) 0.62f else 0.5f)))
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        if (end != null) addView(end, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(12) })
-        body.addView(this, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(6) })
+        if (end != null) addView(end, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(16) })
+        panel.addView(this, MATCH_PARENT, WRAP_CONTENT)
     }
 
     /** [onChange] returns what the setting is afterwards, in case the change was refused. */
-    @SuppressLint("UseSwitchCompatOrMaterialCode")
-    protected fun switchRow(title: Int, hint: Int, on: Boolean, onChange: (Boolean) -> Boolean) {
-        val toggle = Switch(context).apply {
+    protected fun switchRow(title: Int, hint: Int?, on: Boolean, onChange: (Boolean) -> Boolean) {
+        val toggle = Toggle(context).apply {
             isChecked = on
             contentDescription = context.getString(title)
             setOnClickListener { isChecked = onChange(isChecked) }
         }
-        row(context.getString(title), context.getString(hint), toggle).apply {
+        row(context.getString(title), hint?.let(context::getString), toggle).apply {
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO // the switch speaks for the row
             setOnClickListener { toggle.performClick() }
         }
     }
 
-    protected fun <T> choiceRow(title: Int, hint: Int?, choices: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit) {
+    /** Shows the current choice under the name. Tapping lists the others. */
+    protected fun <T> choiceRow(title: Int, choices: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit) {
         val index = choices.indexOfFirst { it.first == chosen }.coerceAtLeast(0)
-        val value = text(choices[index].second, 15f, white(0.72f)).apply {
-            gravity = Gravity.END
-            maxWidth = dp(150)
-        }
-        row(context.getString(title), hint?.let(context::getString), value).setOnClickListener {
-            AlertDialog.Builder(context, android.R.style.Theme_Material_Dialog_Alert)
+        row(context.getString(title), choices[index].second, null).setOnClickListener {
+            AlertDialog.Builder(context)
                 .setTitle(title)
                 .setSingleChoiceItems(choices.map { it.second }.toTypedArray(), index) { dialog, which ->
                     dialog.dismiss()
                     onChoose(choices[which].first)
-                    if (isOpen) rebuild()
+                    refresh()
                 }
                 .show()
         }
     }
 
-    protected fun actionRow(title: Int, hint: String?, onClick: () -> Unit) {
-        row(context.getString(title), hint, null).setOnClickListener { onClick() }
+    protected fun actionRow(title: Int, value: String? = null, opensPage: Boolean = false, isEnabled: Boolean = true, onClick: () -> Unit) {
+        val chevron = if (opensPage) ImageView(context).apply { setImageResource(R.drawable.ic_chevron) } else null
+        row(context.getString(title), value, chevron, isEnabled).apply {
+            this.isEnabled = isEnabled
+            if (isEnabled) setOnClickListener { onClick() }
+        }
     }
 }

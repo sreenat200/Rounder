@@ -138,7 +138,7 @@ class PlayerTest {
 
     @Test
     fun screens() {
-        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val activity = Robolectric.buildActivity(Activity::class.java).also { it.get().setTheme(R.style.Theme_Rounder) }.setup().get()
         music.start("Malare Ninne", "Vijay Yesudas", 314.0)
         Player.track!!.art = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF2E7D6B.toInt()) }
         Player.track!!.seekTo(97.0)
@@ -156,6 +156,7 @@ class PlayerTest {
             override fun setLock(on: Boolean) = on
             override fun openLimitChanged() = Unit
             override fun freeMemory() = Unit
+            override fun idleServices() = 2
             override fun fastScreenChanged() = Unit
             override fun edgeLineChanged() = Unit
             override fun textSizeChanged() = Unit
@@ -167,6 +168,8 @@ class PlayerTest {
         settings.open()
         advance(600)
         shot(settings, "settings")
+        ((settings.getChildAt(0) as android.view.ViewGroup).getChildAt(1) as android.widget.ScrollView).scrollTo(0, 9999)
+        shot(settings, "settings-end")
     }
 
     private fun shot(view: View, name: String) {
