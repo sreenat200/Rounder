@@ -1,0 +1,20 @@
+# Run by hand from the Actions tab to see which services still open and still ask for their own app.
+name: Check sites
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Service names separated by commas, or empty for all"
+        default: ""
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm install --no-save playwright && npx playwright install --with-deps firefox
+      - run: node .github/check-sites.js "$ONLY"
+        env:
+          ONLY: ${{ inputs.only }}
