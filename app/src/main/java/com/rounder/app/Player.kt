@@ -12,6 +12,7 @@ import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.MediaSession
@@ -23,7 +24,8 @@ import org.mozilla.geckoview.MediaSession
 @SuppressLint("StaticFieldLeak") // holds the application context only
 object Player {
 
-    class Track(val site: ServiceSession, private val media: MediaSession) {
+    /** @param owner the running site this belongs to */
+    class Track(val owner: Any, val app: StreamApp, private val media: MediaSession) {
         var title = ""
         var artist = ""
         var album = ""
@@ -37,7 +39,6 @@ object Player {
         private var rate = 1.0
         private var measuredAt = 0L
 
-        val app get() = site.app
         val canSeek get() = duration > 0
         val now: Double
             get() {
@@ -97,12 +98,12 @@ object Player {
     private fun changed() = listeners.toList().forEach { it() }
 
     /** What a page reports about its media, for GeckoView. */
-    fun delegateFor(site: ServiceSession, onMedia: (MediaSession?) -> Unit) = object : MediaSession.Delegate {
+    fun delegateFor(owner: Any, app: StreamApp, onMedia: (MediaSession?) -> Unit) = object : MediaSession.Delegate {
         private var mine: Track? = null
 
         override fun onActivated(session: GeckoSession, mediaSession: MediaSession) {
             onMedia(mediaSession)
-            mine = Track(site, mediaSession).apply { title = site.app.label }
+            mine = Track(owner, app, mediaSession).apply { title = app.label }
         }
 
         override fun onDeactivated(session: GeckoSession, mediaSession: MediaSession) {
@@ -167,8 +168,8 @@ object Player {
     }
 
     /** The service was closed, so its page will not report anything more. */
-    fun forget(site: ServiceSession) {
-        track?.takeIf { it.site === site }?.let(::remove)
+    fun forget(owner: Any) {
+        track?.takeIf { it.owner === owner }?.let(::remove)
     }
 
     // Sleep timer
@@ -188,28 +189,31 @@ object Player {
 
     // Sharing the speaker with other apps
 
+    @VisibleForTesting
+    val onFocus = AudioManager.OnAudioFocusChangeListener { change ->
+        when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> if (pausedForOthers) {
+                pausedForOthers = false
+                track?.play()
+            }
+            // A call or a voice message: carry on afterwards.
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (isPlaying) {
+                pausedForOthers = true
+                track?.pause()
+            }
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                pausedForOthers = false
+                track?.pause()
+            }
+        }
+    }
+
     private val focusRequest by lazy {
         AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build(),
             )
-            .setOnAudioFocusChangeListener({ change ->
-                when (change) {
-                    AudioManager.AUDIOFOCUS_GAIN -> if (pausedForOthers) {
-                        pausedForOthers = false
-                        track?.play()
-                    }
-                    // A call or a voice message: carry on afterwards.
-                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (isPlaying) {
-                        pausedForOthers = true
-                        track?.pause()
-                    }
-                    AudioManager.AUDIOFOCUS_LOSS -> {
-                        pausedForOthers = false
-                        track?.pause()
-                    }
-                }
-            }, main)
+            .setOnAudioFocusChangeListener(onFocus, main)
             .build()
     }
 

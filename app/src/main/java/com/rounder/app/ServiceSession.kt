@@ -172,7 +172,7 @@ class ServiceSession(
             }
         }
         session.permissionDelegate = Permissions
-        session.setMediaSessionDelegate(Player.delegateFor(this) { page.media = it })
+        session.setMediaSessionDelegate(Player.delegateFor(this, app) { page.media = it })
         pages.addLast(page)
         return page
     }

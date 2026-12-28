@@ -139,7 +139,7 @@ class MainActivity : ComponentActivity() {
     /** Puts services to sleep until at most [limit] are loaded, the longest unused first. Music is left playing. */
     private fun keepAwake(limit: Int): Int {
         val awake = running.values.filter { !it.needsRestart }
-        val idle = awake.filter { it !== current && !it.isBusy && Player.track?.takeIf { t -> t.isPlaying }?.site !== it }
+        val idle = awake.filter { it !== current && !it.isBusy && Player.track?.takeIf { t -> t.isPlaying }?.owner !== it }
         val extra = idle.take((awake.size - limit).coerceAtLeast(0))
         extra.forEach { it.sleep() }
         return extra.size

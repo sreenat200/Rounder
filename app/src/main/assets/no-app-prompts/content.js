@@ -59,7 +59,7 @@ function sweep() {
   for (const footer of document.querySelectorAll("footer, [role=contentinfo]")) {
     if (footer.getClientRects().length && isSmallPrint(footer)) hide(footer);
   }
-  const asks = [...document.querySelectorAll(CONTROLS)].filter((e) => e.textContent.length < 60 && ASKS.test(textOf(e)));
+  const asks = [...document.querySelectorAll(CONTROLS)].filter((e) => e.textContent.length < 400 && ASKS.test(textOf(e)));
   for (const link of new Set([...document.querySelectorAll(STORE_LINKS), ...asks])) {
     if (!link.getClientRects().length) continue; // already hidden
     const box = floating(link);
