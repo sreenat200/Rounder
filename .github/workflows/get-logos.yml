@@ -1,0 +1,13 @@
+# Run by hand to fetch the services' current logos. They come out in the log.
+name: Get logos
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  logos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: node .github/get-logos.js
