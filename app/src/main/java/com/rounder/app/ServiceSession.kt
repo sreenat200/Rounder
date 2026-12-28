@@ -36,6 +36,9 @@ class ServiceSession(
 
         /** False while only the empty page every session starts with is showing. */
         var isSite = false
+
+        /** Spotify's full site showing only the library, over its player. See spotify.js. */
+        var isLibrary = false
         var media: MediaSession? = null
         var state: GeckoSession.SessionState? = null
     }
@@ -148,6 +151,7 @@ class ServiceSession(
     private fun closePopup(page: Page) {
         if (pages.size < 2 || !pages.remove(page)) return
         activity.onPageStackChanged(this)
+        if (page.isLibrary && !hasPainted) painted(pages.first())
         page.session.close()
     }
 
@@ -191,6 +195,12 @@ class ServiceSession(
     }
 
     private inner class Navigation(private val page: Page) : GeckoSession.NavigationDelegate {
+        override fun onLocationChange(session: GeckoSession, url: String?, perms: List<ContentPermission>, hasUserGesture: Boolean) {
+            if (!page.isLibrary || url == null || !leavesLibrary(url)) return
+            // A moment for the player to hear what was chosen.
+            activity.window.decorView.postDelayed({ closePopup(page) }, if (url.endsWith(CLOSE_LIBRARY)) 0 else 400)
+        }
+
         override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
             page.canGoBack = canGoBack
         }
@@ -204,11 +214,20 @@ class ServiceSession(
         override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
             if (!isWebPage(uri)) return null
             val popup = newPage() // GeckoView opens it once it has been returned
-            activity.window.decorView.post { activity.onPageStackChanged(this@ServiceSession) }
+            if (uri.endsWith(LIBRARY)) {
+                popup.isLibrary = true
+                popup.session.settings.apply(Layout.FITTED)
+                hasPainted = false
+            }
+            activity.window.decorView.post {
+                activity.onPageStackChanged(this@ServiceSession)
+                if (popup.isLibrary) activity.onLibraryOpening(this@ServiceSession)
+            }
             return GeckoResult.fromValue(popup.session)
         }
 
         override fun onLoadError(session: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String>? {
+            if (page.isLibrary) closePopup(page)
             // A failure inside a pop-up, or after the site is up, is not the whole service being down.
             if (page === pages.firstOrNull() && !hasPainted) {
                 failed = true
@@ -281,9 +300,20 @@ class ServiceSession(
             GeckoResult.fromValue(if (perm.permission in allowed) ContentPermission.VALUE_ALLOW else ContentPermission.VALUE_DENY)
     }
 
-    private companion object {
-        val WEB_SCHEMES = setOf("http", "https", "about", "blob", "data", "javascript")
-        val STORE_HOSTS = setOf("play.google.com", "apps.apple.com", "itunes.apple.com", "app.link", "onelink.me", "spotify.link")
-        val HAND_OVER_SCHEMES = setOf("upi", "tez", "gpay", "phonepe", "paytmmp", "credpay", "tel", "mailto")
+    companion object {
+        // spotify.js uses these too.
+        private const val LIBRARY = "#rounder-library"
+        private const val CLOSE_LIBRARY = "#rounder-close"
+
+        /** Something was chosen in the library, or its back button was tapped. Folders open in place. */
+        fun leavesLibrary(url: String): Boolean {
+            val address = Uri.parse(url)
+            val path = address.path.orEmpty()
+            return address.host == "open.spotify.com" && (url.endsWith(CLOSE_LIBRARY) || path.length > 1 && !path.startsWith("/folder"))
+        }
+
+        private val WEB_SCHEMES = setOf("http", "https", "about", "blob", "data", "javascript")
+        private val STORE_HOSTS = setOf("play.google.com", "apps.apple.com", "itunes.apple.com", "app.link", "onelink.me", "spotify.link")
+        private val HAND_OVER_SCHEMES = setOf("upi", "tez", "gpay", "phonepe", "paytmmp", "credpay", "tel", "mailto")
     }
 }

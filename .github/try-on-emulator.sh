@@ -48,6 +48,12 @@ for name in $2; do
   sleep "${3:-15}"
   clear_messages
   shot "$name"
+  if [ "$name" = SPOTIFY ]; then # Your Library, the third of the four tabs shown when signed out
+    adb shell input tap $(( ${size%x*} * 62 / 100 )) $(( ${size#*x} * 935 / 1000 ))
+    sleep 4; clear_messages; shot library-opening
+    sleep 16; clear_messages; shot library
+    adb shell input keyevent BACK; sleep 3; shot library-closed
+  fi
   if [ "${MEASURE_MEMORY:-true}" = true ]; then memory "$name"; fi
   echo "STATE $name $(adb shell "uptime; grep -E 'MemAvailable|SwapFree' /proc/meminfo; pidof system_server" | tr -s '\n ' ' ')"
 done

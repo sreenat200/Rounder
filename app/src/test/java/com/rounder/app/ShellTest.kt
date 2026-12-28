@@ -76,6 +76,17 @@ class ShellTest {
     }
 
     @Test
+    fun libraryClosesOnceSomethingIsChosen() {
+        val site = "https://open.spotify.com"
+        assertFalse(ServiceSession.leavesLibrary("$site/#rounder-library"))
+        assertFalse("folders open in place", ServiceSession.leavesLibrary("$site/folder/1"))
+        assertTrue(ServiceSession.leavesLibrary("$site/playlist/1"))
+        assertTrue(ServiceSession.leavesLibrary("$site/collection/tracks"))
+        assertTrue(ServiceSession.leavesLibrary("$site/#rounder-close"))
+        assertFalse("signing in is not choosing", ServiceSession.leavesLibrary("https://accounts.spotify.com/login"))
+    }
+
+    @Test
     fun mxPlayerBecomesPrimeVideo() {
         val prefs = root.context.getSharedPreferences("rounder", android.content.Context.MODE_PRIVATE)
         prefs.edit().putString("services", "ZEE5,PRIME,MXPLAYER,SPOTIFY").putString("last", "MXPLAYER").commit()

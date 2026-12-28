@@ -1,0 +1,54 @@
+// Spotify's phone site only offers Your Library in its own app, but its full site has it as a side
+// panel. Tapping Your Library opens the full site with just that panel, over the player. Choosing
+// something there opens it in the player, which keeps playing meanwhile.
+// ServiceSession.kt knows these two names.
+const LIBRARY = "#rounder-library";
+const CLOSE = "#rounder-close";
+const CHOSEN = "rounder-chosen";
+
+function showOnlyTheLibrary() {
+  document.documentElement.classList.add("rounder-library");
+  // A panel that was folded away on another visit would show covers without names.
+  for (const key of Object.keys(localStorage)) {
+    if (key.endsWith(":left-sidebar-state")) localStorage.setItem(key, "0");
+  }
+  addEventListener("DOMContentLoaded", () => {
+    const back = document.createElement("button");
+    back.className = "rounder-back";
+    back.setAttribute("aria-label", "Back");
+    back.addEventListener("click", () => { location.hash = CLOSE; });
+    document.body.append(back);
+  });
+  const start = location.pathname;
+  const watch = setInterval(() => {
+    if (location.pathname === start || location.pathname.startsWith("/folder")) return;
+    clearInterval(watch);
+    // The time makes choosing the same playlist twice count as a change.
+    localStorage.setItem(CHOSEN, `${Date.now()} ${location.pathname}`);
+  }, 100);
+}
+
+// The tab after Search. Its name depends on the language, and it isn't a link.
+function isLibraryTab(target) {
+  const search = target.closest?.("[data-testid=bottom-tab-navigation]")?.querySelector('a[href="/search"]');
+  let tab = search;
+  while (tab && !tab.nextElementSibling) tab = tab.parentElement;
+  return Boolean(tab?.nextElementSibling?.contains(target));
+}
+
+function addLibraryToThePlayer() {
+  document.addEventListener("click", (event) => {
+    if (!isLibraryTab(event.target)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    window.open(`https://open.spotify.com/${LIBRARY}`);
+  }, true);
+  addEventListener("storage", (event) => {
+    if (event.key !== CHOSEN || !event.newValue) return;
+    // Changing the address this way lets the player carry on, where loading the page would stop it.
+    history.pushState(null, "", event.newValue.slice(event.newValue.indexOf(" ") + 1));
+    dispatchEvent(new PopStateEvent("popstate", { state: null }));
+  });
+}
+
+if (location.hash === LIBRARY) showOnlyTheLibrary(); else addLibraryToThePlayer();

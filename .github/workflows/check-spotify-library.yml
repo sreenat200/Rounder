@@ -1,0 +1,13 @@
+# Run by hand from the Actions tab if Your Library stops opening in Spotify.
+name: Check Spotify library
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm install --no-save playwright && npx playwright install --with-deps firefox
+      - run: node .github/check-spotify-library.js

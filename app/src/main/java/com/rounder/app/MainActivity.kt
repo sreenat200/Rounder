@@ -329,6 +329,10 @@ class MainActivity : ComponentActivity() {
         if (site === current && hasWindowFocus()) bringForward(site)
     }
 
+    fun onLibraryOpening(site: ServiceSession) {
+        if (site === current && !site.hasPainted) showLaunch(site.app)
+    }
+
     fun onPageStackChanged(site: ServiceSession) {
         if (site === current) attach(site)
     }
