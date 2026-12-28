@@ -12,6 +12,9 @@ on:
       words:
         description: "Words to look for in the site's scripts"
         default: ""
+      run:
+        description: "A script to run in the page before its picture"
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -26,3 +29,4 @@ jobs:
           URLS: ${{ inputs.urls }}
           WIDTHS: ${{ inputs.widths }}
           WORDS: ${{ inputs.words }}
+          RUN: ${{ inputs.run }}

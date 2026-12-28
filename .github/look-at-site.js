@@ -1,5 +1,6 @@
 // Shows how a page comes out at phone size, as the phone and as the full site.
 // Usage: node look-at-site.js "URL..." "WIDTH..." ["words to look for in its scripts"]
+// RUN, if set, is a script to run in the page first; what it returns is printed on a RESULT line.
 // Prints SHOT lines with a small JPEG in base64, for reading from the log.
 const { firefox } = require("playwright");
 const [urls, widths, words] = [process.argv[2].split(" "), process.argv[3].split(" ").map(Number), (process.argv[4] || "").split(" ").filter(Boolean)];
@@ -26,6 +27,10 @@ const [urls, widths, words] = [process.argv[2].split(" "), process.argv[3].split
         });
         await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
         await page.waitForTimeout(7000);
+        if (process.env.RUN) {
+          console.log(`RESULT ${u} ${kind} ${width} ${JSON.stringify(await page.evaluate(process.env.RUN)).slice(0, 9000)}`);
+          await page.waitForTimeout(1500);
+        }
         const size = await page.evaluate(() => `${document.documentElement.scrollWidth} wide, min-width ${getComputedStyle(document.body).minWidth}`);
         console.log(`LOOK ${u} ${kind} ${width} ${page.url()} ${size}`);
         console.log(`SHOT ${u}-${kind}-${width} ${(await page.screenshot({ type: "jpeg", quality: 45 })).toString("base64")}`);
