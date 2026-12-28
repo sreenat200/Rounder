@@ -6,7 +6,7 @@ const root = __dirname + "/../app/src/main/";
 const blocker = fs.readFileSync(root + "assets/no-app-prompts/content.js", "utf8");
 const css = fs.readFileSync(root + "assets/no-app-prompts/content.css", "utf8");
 const services = [...fs.readFileSync(root + "java/com/rounder/app/StreamApp.kt", "utf8")
-  .matchAll(/^ {4}([A-Z0-9]+)\("[^"]+", "(https:[^"]+)"/gm)].map((m) => [m[1], m[2]])
+  .matchAll(/^ {4}([A-Z0-9]+)\("[^"]+", "(https:[^"]+)".*/gm)].map((m) => [m[1], m[2], /playsOnlyOnDesktop = true/.test(m[0])])
   .filter(([name]) => !process.argv[2] || process.argv[2].split(",").includes(name));
 
 function leftovers() {
@@ -36,10 +36,10 @@ function hidden() {
   const queue = [...services];
   await Promise.all(Array.from({ length: 6 }, async () => {
     for (let next; (next = queue.shift()); ) {
-      const [name, url] = next;
+      const [name, url, fullSite] = next;
       const context = await browser.newContext({
         viewport: { width: 412, height: 892 }, bypassCSP: true, hasTouch: true,
-        userAgent: "Mozilla/5.0 (Android 14; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0",
+        userAgent: `Mozilla/5.0 (${fullSite ? "X11; Linux x86_64" : "Android 14; Mobile"}; rv:162.0) Gecko/${fullSite ? "20100101" : "162.0"} Firefox/162.0`,
       });
       try {
         const page = await context.newPage();

@@ -13,6 +13,11 @@ const STORE_LINKS = [
 ].join(",");
 const CONTROLS = "a, button, [role=button], [role=tab], tp-yt-paper-item";
 const ASKS = /^(get|open|use|install|download|try|continue in|open in|watch in|listen in|switch to)\b.{0,24}\bapp$/i;
+// The words beside the button, as in "Open the Prime Video app", and what the button then says.
+const PITCH = /\b(get|open|use|install|download|try|better|faster|watch|listen|continue)\b.{0,60}\bapp\b/i;
+const VERB = /^(open|get|get it|install|install now|download|download now|use app|view|try|try now|go)$/i;
+// The same banner when all of it is one link.
+const WHOLE = /^(get|open|use|install|download)\b.{0,60}\bapp\W*(open|get|install|download)$/i;
 const REFUSES = /\b(no|not|later|close|dismiss|cancel|skip|continue|stay|web|browser|privacy|terms)\b|^[x×✕✖]$/i;
 const LEGAL = /©|copyright|privacy|terms of|all rights reserved/i;
 
@@ -50,9 +55,41 @@ function isSmallPrint(footer) {
     !footer.querySelector("video, audio, [role=slider], [role=tab], [role=tablist], input:not([type=email]):not([type=hidden])");
 }
 
+// A banner in the page itself: a line about the app and its button, with nothing else around them.
+function bannerAround(line) {
+  let banner = null;
+  for (let box = line; box && box !== document.body; box = box.parentElement) {
+    if (box.matches("main, nav, header, [role=navigation], [role=tablist]") || textOf(box).length > 200) break;
+    if (box.querySelector("video, audio, input, nav, form, main, h1, [role=navigation], [role=tablist], [role=slider]")) break;
+    const controls = [...box.querySelectorAll(CONTROLS), ...(box.matches(CONTROLS) ? [box] : [])];
+    const names = controls.map((control) => control.getAttribute("aria-label") || textOf(control) || control.title || "");
+    const goes = controls.some((control, i) => asksForApp(control) || VERB.test(names[i]) || WHOLE.test(names[i]));
+    if (controls.length > 4 || !names.every((name, i) => !name || asksForApp(controls[i]) || VERB.test(name) || REFUSES.test(name) || PITCH.test(name))) break;
+    if (goes) banner = box;
+  }
+  return banner;
+}
+
+function linesAboutTheApp() {
+  const found = document.evaluate('//body//text()[contains(., "app") or contains(., "App") or contains(., "APP")]', document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+  return Array.from({ length: found.snapshotLength }, (_, i) => found.snapshotItem(i))
+    .filter((node) => node.data.length < 120 && !node.parentElement.closest("script, style, noscript, [data-rounder-hidden]"))
+    .map((node) => node.parentElement);
+}
+
 function hide(element) {
   element.style.setProperty("display", "none", "important");
   element.dataset.rounderHidden = "";
+}
+
+function hidePrompt(box) {
+  const wasFloating = floating(box);
+  hide(box);
+  if (!wasFloating) return;
+  // A dialog usually locks scrolling behind it.
+  for (const root of [document.documentElement, document.body]) {
+    if (getComputedStyle(root).overflowY === "hidden") root.style.setProperty("overflow-y", "auto", "important");
+  }
 }
 
 function sweep() {
@@ -64,14 +101,16 @@ function sweep() {
     if (!link.getClientRects().length) continue; // already hidden
     const box = floating(link);
     if (box && isJustAPrompt(box)) {
-      hide(box);
-      // A dialog usually locks scrolling behind it.
-      for (const root of [document.documentElement, document.body]) {
-        if (getComputedStyle(root).overflowY === "hidden") root.style.setProperty("overflow-y", "auto", "important");
-      }
+      hidePrompt(box);
     } else {
       hide(link);
     }
+  }
+  for (const line of linesAboutTheApp()) {
+    // The line can be split up, as in "Open the <b>Prime Video</b> app".
+    const whole = [line, line.parentElement].find((e) => textOf(e).length < 120 && PITCH.test(textOf(e)));
+    const banner = whole && line.getClientRects().length && bannerAround(whole);
+    if (banner) hidePrompt(banner);
   }
 }
 
