@@ -33,6 +33,9 @@ class ServiceSession(
 
     private class Page(val session: GeckoSession) {
         var canGoBack = false
+
+        /** False while only the empty page every session starts with is showing. */
+        var isSite = false
         var media: MediaSession? = null
         var state: GeckoSession.SessionState? = null
     }
@@ -163,8 +166,12 @@ class ServiceSession(
         session.navigationDelegate = Navigation(page)
         session.contentDelegate = Content(page)
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
+            override fun onPageStart(session: GeckoSession, url: String) {
+                page.isSite = url != "about:blank"
+            }
+
             override fun onPageStop(session: GeckoSession, success: Boolean) {
-                if (success) painted()
+                if (success) painted(page)
             }
 
             override fun onSessionStateChange(session: GeckoSession, state: GeckoSession.SessionState) {
@@ -177,8 +184,8 @@ class ServiceSession(
         return page
     }
 
-    private fun painted() {
-        if (failed || hasPainted) return
+    private fun painted(page: Page) {
+        if (failed || hasPainted || !page.isSite) return
         hasPainted = true
         activity.onSiteReady(this)
     }
@@ -212,7 +219,7 @@ class ServiceSession(
     }
 
     private inner class Content(private val page: Page) : GeckoSession.ContentDelegate {
-        override fun onFirstContentfulPaint(session: GeckoSession) = painted()
+        override fun onFirstContentfulPaint(session: GeckoSession) = painted(page)
 
         override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
             isFullscreen = fullScreen

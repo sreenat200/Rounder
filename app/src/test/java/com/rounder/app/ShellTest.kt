@@ -76,6 +76,20 @@ class ShellTest {
     }
 
     @Test
+    fun slowSiteSaysSoAndKeepsTheLaunchScreen() {
+        cover.launch(StreamApp.NETFLIX)
+        advance(100)
+        cover.slow(StreamApp.NETFLIX)
+        advance(100)
+        assertEquals(View.VISIBLE, cover.visibility)
+        shot("slow")
+        cover.reveal()
+        advance(400)
+        cover.slow(StreamApp.NETFLIX)
+        assertEquals("a late notice must not cover a site that opened", View.GONE, cover.visibility)
+    }
+
+    @Test
     fun edgeTapOpensAndItHidesByItself() {
         tap(8f, midY)
         assertTrue(switcher.isOpen)

@@ -93,6 +93,13 @@ class LaunchCover(context: Context, private val onRetry: () -> Unit) : FrameLayo
         emblem.visibility = GONE
     }
 
+    /** The site is taking its time. Says so, and offers another try, while the shimmer goes on. */
+    fun slow(app: StreamApp) {
+        if (visibility != VISIBLE || !skeleton) return
+        message.text = context.getString(R.string.still_opening, app.label)
+        problem.visibility = VISIBLE
+    }
+
     fun fail(app: StreamApp) {
         prepare(app, isSkeleton = false)
         emblem.visibility = VISIBLE

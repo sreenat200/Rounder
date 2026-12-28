@@ -38,6 +38,7 @@
         <item quantity="other">%1$d in the sidebar</item>
     </plurals>
     <string name="up_to">Up to %1$d</string>
+    <string name="still_opening">%1$s is taking longer than usual to open</string>
     <string name="back">Back</string>
     <string name="fast_screen">High refresh rate</string>
     <string name="fast_screen_hint">Smoother scrolling, uses more battery</string>

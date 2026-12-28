@@ -7,6 +7,7 @@ import android.media.audiofx.AudioEffect
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.Log
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -46,8 +47,14 @@ class MainActivity : ComponentActivity() {
     private var coveredAt = 0L
     private val settings by lazy { Settings(this) }
 
+    /** A slow connection should look slow, not like an empty black app. */
+    private val admitSlow = Runnable { current?.let { if (!it.failed && !it.hasPainted) cover.slow(it.app) } }
+
     /** Some pages never report that they have drawn. Don't hold the launch screen forever. */
-    private val giveUpWaiting = Runnable { if (current?.failed == false) cover.reveal() }
+    private val giveUpWaiting = Runnable {
+        Log.i(TAG, "${current?.app} never said it was ready")
+        if (current?.failed == false) cover.reveal()
+    }
     private val trimToLimit = Runnable { keepAwake(settings.openLimit) }
     private val trimToOne = Runnable { keepAwake(1) }
     private val showNowPlaying = { switcher.setNowPlaying(Player.track) }
@@ -249,8 +256,14 @@ class MainActivity : ComponentActivity() {
     private fun showLaunch(app: StreamApp) {
         coveredAt = SystemClock.uptimeMillis()
         cover.launch(app)
+        stopWaiting()
+        cover.postDelayed(admitSlow, 12_000)
+        cover.postDelayed(giveUpWaiting, 45_000)
+    }
+
+    private fun stopWaiting() {
+        cover.removeCallbacks(admitSlow)
         cover.removeCallbacks(giveUpWaiting)
-        cover.postDelayed(giveUpWaiting, 15_000)
     }
 
     private fun retry() {
@@ -297,14 +310,17 @@ class MainActivity : ComponentActivity() {
 
     fun onSiteReady(site: ServiceSession) {
         if (site !== current) return
-        cover.removeCallbacks(giveUpWaiting)
+        stopWaiting()
         // Even a very fast site shows the logo long enough to read as an app opening, not a flicker.
         val shown = SystemClock.uptimeMillis() - coveredAt
+        Log.i(TAG, "${site.app} ready after $shown ms")
         cover.postDelayed({ if (site === current && site.hasPainted) cover.reveal() }, (480 - shown).coerceAtLeast(0))
     }
 
     fun onSiteFailed(site: ServiceSession) {
-        if (site === current) cover.fail(site.app)
+        if (site !== current) return
+        stopWaiting()
+        cover.fail(site.app)
     }
 
     fun onSiteLost(site: ServiceSession) {
@@ -369,5 +385,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_SERVICE = "service"
+        private const val TAG = "Rounder"
     }
 }

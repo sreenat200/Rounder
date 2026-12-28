@@ -8,6 +8,7 @@ app=com.rounder.app
 adb() { timeout "${limit:-45}" "$(type -P adb)" "$@" < /dev/null || { echo "adb $1 ${2:-} gave up or failed" >&2; return 1; }; }
 limit=150 adb install -r "$1" || exit 1
 adb logcat -c
+"$(type -P adb)" logcat -b all < /dev/null > shots/log.txt 2>/dev/null & # kept as it happens, in case Android itself goes down
 adb shell settings put global hide_error_dialogs 1 # the emulator's own home screen often stalls
 
 shot() {
@@ -43,7 +44,8 @@ for name in $2; do
   adb shell am start -n $app/.MainActivity --es service "$name" > /dev/null
   sleep "${3:-15}"
   shot "$name"
-  memory "$name"
+  if [ "${MEASURE_MEMORY:-true}" = true ]; then memory "$name"; fi
+  echo "STATE $name $(adb shell "uptime; grep -E 'MemAvailable|SwapFree' /proc/meminfo; pidof system_server" | tr -s '\n ' ' ')"
 done
 sidebar; shot sidebar
 button 8; sleep 1.5; shot settings
@@ -52,7 +54,10 @@ sidebar; button 7; sleep 1.5; shot services
 adb shell input keyevent BACK; sleep 1
 adb shell dumpsys gfxinfo $app | grep -E 'Total frames|Janky frames:|percentile'
 
-adb logcat -d -t 6000 > shots/log.txt
-grep -E "FATAL EXCEPTION|Fatal signal|AndroidRuntime" -A 12 shots/log.txt | head -60
-if grep -qE "FATAL EXCEPTION|Fatal signal" shots/log.txt; then echo "CRASHED"; exit 1; fi
+sleep 1
+grep -E " Rounder +:" shots/log.txt
+grep -E "FATAL EXCEPTION|Fatal signal" -A 12 shots/log.txt | cut -c1-220 | head -60
+echo "== Why Android stopped things"
+grep -iE "watchdog|lowmemorykiller|am_anr|ANR in|am_crash|am_low_memory|Out of memory|killed process|received signal" shots/log.txt | cut -c1-240 | head -50
+if grep -E "FATAL EXCEPTION|Fatal signal" -A 2 shots/log.txt | grep -q "$app"; then echo "CRASHED"; exit 1; fi
 adb shell pidof $app || { echo "The app is no longer running"; exit 1; }
