@@ -4,6 +4,7 @@
 // Prints SHOT lines with a small JPEG in base64, for reading from the log.
 const { firefox } = require("playwright");
 const [urls, widths, words] = [process.argv[2].split(" "), process.argv[3].split(" ").map(Number), (process.argv[4] || "").split(" ").filter(Boolean)];
+const around = Number(process.env.AROUND || 80); // characters shown on each side of a word
 
 (async () => {
   const browser = await firefox.launch({ firefoxUserPrefs: { "ui.primaryPointerCapabilities": 1, "ui.allPointerCapabilities": 1 } });
@@ -23,7 +24,11 @@ const [urls, widths, words] = [process.argv[2].split(" "), process.argv[3].split
           if (!words.length || !/\.js$/.test(from) || seen.has(from)) return;
           seen.add(from);
           const text = await answer.text().catch(() => "");
-          for (const word of words) for (const hit of [...text.matchAll(new RegExp(`.{0,60}${word}.{0,80}`, "g"))].slice(0, 6)) console.log(`WORD ${kind} ${from.split("/").pop().slice(0, 40)} ${hit[0]}`);
+          for (const word of words) {
+            for (let at = text.indexOf(word), n = 0; at >= 0 && n < 8; at = text.indexOf(word, at + around), n++) {
+              console.log(`WORD ${kind} ${from.split("/").pop().slice(0, 40)} ${text.slice(Math.max(0, at - around), at + around).replace(/\s+/g, " ")}`);
+            }
+          }
         });
         await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
         await page.waitForTimeout(7000);

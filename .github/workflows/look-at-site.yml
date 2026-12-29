@@ -12,6 +12,9 @@ on:
       words:
         description: "Words to look for in the site's scripts"
         default: ""
+      around:
+        description: "Characters to show on each side of a word"
+        default: "80"
       run:
         description: "A script to run in the page before its picture"
         default: ""
@@ -29,4 +32,5 @@ jobs:
           URLS: ${{ inputs.urls }}
           WIDTHS: ${{ inputs.widths }}
           WORDS: ${{ inputs.words }}
+          AROUND: ${{ inputs.around }}
           RUN: ${{ inputs.run }}
