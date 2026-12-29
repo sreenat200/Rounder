@@ -64,6 +64,15 @@
         "fit.js"
       ],
       "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "https://m.youtube.com/*"
+      ],
+      "css": [
+        "youtube.css"
+      ],
+      "run_at": "document_start"
     }
   ]
 }

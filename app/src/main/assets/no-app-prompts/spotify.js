@@ -31,6 +31,17 @@ function showOnlyTheLibrary() {
     }
     viewport.content = "width=device-width, initial-scale=1";
   });
+  // In case it still comes up folded: the first button in the panel's header unfolds it.
+  let tries = 3;
+  const unfold = setInterval(() => {
+    const panel = document.querySelector("#Desktop_LeftSidebar_Id");
+    const width = parseInt(panel?.style.getPropertyValue("--left-sidebar-width"));
+    if (!width || width > 100) return;
+    const button = panel.querySelector("header button");
+    if (!button) return;
+    button.click();
+    if (--tries === 0) clearInterval(unfold);
+  }, 250);
   const start = location.pathname;
   const watch = setInterval(() => {
     if (location.pathname === start || location.pathname.startsWith("/folder")) return;

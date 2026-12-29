@@ -29,15 +29,17 @@ const agent = (full) => `Mozilla/5.0 (${full ? "X11; Linux x86_64" : "Android 14
     const answer = await route.fetch();
     const text = await answer.text();
     const signedIn = text.replace(/=!e,(\w=\(0,\w\.U\)\(`\(min-width: )/, (all, rest) => { unlocked++; return `=!0,${rest}`; });
-    // The Now Playing panel, open for someone who has signed in, is what leaves too little room.
-    const crowded = signedIn.replace(/(\w=\w-\w-24-\(\w!==\w+\.Z\.Disabled\?\w\+8:)\w\)/, (all, rest) => { unlocked++; return `${rest}328)`; });
+    // It may also remember the panel for each screen size. Make sure that is so.
+    const crowded = signedIn.replace(/\(0,(\w)\.x\)\((\w)\?`\$\{(\w)\}:\$\{(\w)\}`:\3,/, (all, x, flag, name, size) => { unlocked++; return `(0,${x}.x)(\`\${${name}}:\${${size}}\`,`; });
     await route.fulfill({ response: answer, body: crowded });
   });
   const folded = (page) => page.evaluate(() => {
     const panel = document.querySelector("#Desktop_LeftSidebar_Id");
     return `width Spotify gives it ${panel.style.getPropertyValue("--left-sidebar-width")}, words: ${panel.innerText.replace(/\s+/g, " ").slice(0, 160)}`;
   });
+  const FOLDED = `for (const size of ["", ":" + screen.availWidth + "x" + screen.availHeight]) localStorage.setItem("anonymous:left-sidebar-state" + size, "1");`;
   const plain = await context.newPage();
+  await plain.addInitScript(FOLDED);
   await plain.goto("https://open.spotify.com/?full", { waitUntil: "domcontentloaded" });
   await plain.waitForTimeout(6000);
   console.log("UNLOCKED", unlocked, "WITHOUT ROUNDER", await folded(plain));
@@ -47,7 +49,7 @@ const agent = (full) => `Mozilla/5.0 (${full ? "X11; Linux x86_64" : "Android 14
   await plain.close();
 
   const library = await context.newPage();
-  await library.addInitScript(`if (!sessionStorage.ready) { sessionStorage.ready = 1; localStorage.setItem("anonymous:left-sidebar-state", "1"); localStorage.setItem("anonymous:left-sidebar-state:412x865", "1"); }`);
+  await library.addInitScript(`if (!sessionStorage.ready) { sessionStorage.ready = 1; ${FOLDED} }`);
   await library.addInitScript(`(() => {${read("spotify.js").replace("location.hash === LIBRARY", "true")}})()`);
   await library.goto("https://open.spotify.com/?full", { waitUntil: "domcontentloaded" });
   await library.addStyleTag({ content: read("spotify.css") });
@@ -55,6 +57,15 @@ const agent = (full) => `Mozilla/5.0 (${full ? "X11; Linux x86_64" : "Android 14
   await library.evaluate(() => document.querySelector("#onetrust-close-btn-container button, .onetrust-close-btn-handler")?.click());
   await library.waitForTimeout(1000);
   console.log("WIDTH", await library.evaluate(() => `${document.documentElement.scrollWidth} of ${innerWidth}, panel ${document.querySelector("#Desktop_LeftSidebar_Id").getBoundingClientRect().width}, viewport ${document.querySelector("meta[name=viewport]")?.content}`));
+  const stubborn = await context.newPage();
+  await stubborn.addInitScript(`(() => {${read("spotify.js").replace("location.hash === LIBRARY", "true")}})()`);
+  await stubborn.addInitScript(`if (!sessionStorage.ready) { sessionStorage.ready = 1; ${FOLDED} }`);
+  await stubborn.goto("https://open.spotify.com/?full", { waitUntil: "domcontentloaded" });
+  await stubborn.addStyleTag({ content: read("spotify.css") });
+  await stubborn.waitForTimeout(6000);
+  console.log("FOLDED ANYWAY, THEN", await folded(stubborn));
+  await shot(stubborn, "stubborn");
+  await stubborn.close();
   console.log("UNLOCKED", unlocked, "WITH ROUNDER", await folded(library));
   console.log("SAVED", await library.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([key]) => /left-sidebar-state/.test(key)))));
   await shot(library, "library");
