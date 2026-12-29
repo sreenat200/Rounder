@@ -8,10 +8,15 @@ const CHOSEN = "rounder-chosen";
 
 function showOnlyTheLibrary() {
   document.documentElement.classList.add("rounder-library");
-  // A panel that was folded away on another visit would show covers without names.
+  // A folded panel shows covers without names. Spotify remembers one that was folded, sometimes for
+  // each screen size, and folds it itself when little room is left beside it, going by this width.
   for (const key of Object.keys(localStorage)) {
-    if (key.endsWith(":left-sidebar-state")) localStorage.setItem(key, "0");
+    if (/:left-sidebar-state(:\d+x\d+)?$/.test(key)) localStorage.setItem(key, "0");
   }
+  const roomy = () => 1280;
+  Object.defineProperty(window.wrappedJSObject ?? window, "innerWidth", {
+    get: typeof exportFunction === "function" ? exportFunction(roomy, window) : roomy, configurable: true, enumerable: true,
+  });
   addEventListener("DOMContentLoaded", () => {
     const back = document.createElement("button");
     back.className = "rounder-back";

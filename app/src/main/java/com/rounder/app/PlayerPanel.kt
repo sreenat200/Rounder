@@ -142,7 +142,7 @@ class PlayerPanel(context: Context, private val onOpenService: (StreamApp) -> Un
             close()
             return
         }
-        if (track.art != null) art.setImageBitmap(track.art) else art.setImageResource(track.app.logo)
+        if (track.art != null) art.setImageBitmap(track.art) else art.setImageDrawable(track.app.icon(context))
         val inset = if (track.art != null) 0 else dp(40)
         art.setPadding(inset, inset, inset, inset)
         title.text = track.title

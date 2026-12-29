@@ -123,7 +123,7 @@ class LaunchCover(context: Context, private val onRetry: () -> Unit) : FrameLayo
         alpha = 1f
         visibility = VISIBLE
         problem.visibility = GONE
-        emblem.setImageResource(app.logo)
+        emblem.setImageDrawable(app.icon(context))
         accent = app.accent
         skeleton = isSkeleton
         updateGlow()

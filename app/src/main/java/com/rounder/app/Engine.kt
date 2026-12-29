@@ -4,7 +4,6 @@ import android.content.Context
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
-import org.mozilla.geckoview.GeckoWebExecutor
 import org.mozilla.geckoview.StorageController.ClearFlags
 
 /** The one browser engine that every service runs in, and its safety settings. */
@@ -21,11 +20,6 @@ object Engine {
     /** Runs [action] once pages can load. The install-prompt blocker has to be in place first. */
     fun whenReady(action: () -> Unit) {
         if (ready) action() else waiting += action
-    }
-
-    /** Starts the connection to a service the person may be about to open. */
-    fun connectAhead(app: StreamApp) {
-        runtime?.let { GeckoWebExecutor(it).speculativeConnect(app.url) }
     }
 
     /** Percent of the size each site chose. */

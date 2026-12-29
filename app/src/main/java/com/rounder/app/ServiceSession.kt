@@ -3,6 +3,7 @@ package com.rounder.app
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
@@ -21,6 +22,7 @@ class ServiceSession(
     private val activity: MainActivity,
     private val runtime: GeckoRuntime,
     layout: Layout,
+    private val address: String,
 ) {
     /** Which version of a site to ask for, and how wide to lay it out. */
     enum class Layout(val userAgent: Int, val viewport: Int) {
@@ -42,6 +44,10 @@ class ServiceSession(
         var media: MediaSession? = null
         var state: GeckoSession.SessionState? = null
     }
+
+    /** What the site says about itself as an app, its icons included. */
+    var manifest: JSONObject? = null
+        private set
 
     /** Where the person was when the site was put to sleep. */
     private var saved: GeckoSession.SessionState? = null
@@ -81,7 +87,7 @@ class ServiceSession(
         Engine.whenReady {
             if (!page.session.isOpen) Unit
             else if (state != null) page.session.restoreState(state)
-            else page.session.loadUri(app.url)
+            else page.session.loadUri(address)
         }
     }
 
@@ -133,7 +139,7 @@ class ServiceSession(
         while (pages.size > 1) pages.removeLast().session.close()
         failed = false
         hasPainted = false
-        session.loadUri(app.url)
+        session.loadUri(address)
     }
 
     /** Returns false when there is nothing left to go back to. */
@@ -245,6 +251,10 @@ class ServiceSession(
         override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
             isFullscreen = fullScreen
             activity.onFullscreenChanged(this@ServiceSession)
+        }
+
+        override fun onWebAppManifest(session: GeckoSession, manifest: JSONObject) {
+            if (page === pages.firstOrNull()) this@ServiceSession.manifest = manifest
         }
 
         override fun onCloseRequest(session: GeckoSession) = closePopup(page)

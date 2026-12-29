@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "App feel",
-  "version": "1.4",
+  "version": "1.5",
   "description": "Hides prompts to install a service's own app, and browser touches such as grey tap flashes.",
   "browser_specific_settings": {
     "gecko": {
@@ -51,6 +51,19 @@
         "spotify.js"
       ],
       "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://*.netflix.com/*",
+        "https://*.primevideo.com/*"
+      ],
+      "css": [
+        "fit.css"
+      ],
+      "js": [
+        "fit.js"
+      ],
+      "run_at": "document_end"
     }
   ]
 }

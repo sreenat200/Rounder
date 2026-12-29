@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
             switcher.hide()
             playerPanel.open()
         })
-        servicesPanel = ServicesPanel(this, chosen = { services }, onToggle = ::toggle)
+        servicesPanel = ServicesPanel(this, settings, chosen = { services }, onToggle = ::toggle, onEdit = ::edit, onAddWebsite = ::addWebsite)
         settingsPanel = SettingsPanel(this, settings, SettingsActions())
         playerPanel = PlayerPanel(this) {
             playerPanel.close()
@@ -125,7 +125,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** The notification opens the service that is playing. */
-    private fun requested(intent: Intent) = StreamApp.named(intent.getStringExtra(EXTRA_SERVICE))
+    private fun requested(intent: Intent) = settings.named(intent.getStringExtra(EXTRA_SERVICE))
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -193,10 +193,64 @@ class MainActivity : ComponentActivity() {
             running.remove(app)?.close()
             if (settings.first == app) settings.first = null
         }
+        servicesChanged()
+        return app in services
+    }
+
+    private fun servicesChanged() {
         settings.services = services
         settingsPanel.refresh()
         switcher.setServices(services)
-        return app in services
+    }
+
+    private fun addWebsite() {
+        askForSite(this, getString(R.string.add_website), address = "", name = "", other = null) { address, name ->
+            val app = StreamApp.own("OWN${System.currentTimeMillis()}", name, address)
+            settings.own += app
+            services += app
+            servicesChanged()
+            servicesPanel.close()
+            settingsPanel.close()
+            pick(app)
+        }
+    }
+
+    /** Changes where a service opens, and the name of a website the person added. */
+    private fun edit(app: StreamApp) {
+        val address = settings.address(app)
+        val other = when {
+            app.isOwn -> R.string.remove to { remove(app) }
+            address != app.url -> R.string.usual_address to { save(app, app.url, app.label) }
+            else -> null
+        }
+        askForSite(this, app.label, address, app.label.takeIf { app.isOwn }, other) { url, name -> save(app, url, name) }
+    }
+
+    private fun save(app: StreamApp, address: String, name: String) {
+        val moved = address != settings.address(app)
+        val updated = if (app.isOwn) StreamApp.own(app.name, name, address) else app
+        if (app.isOwn) {
+            settings.own = settings.own.map { if (it == app) updated else it }
+            if (moved) SiteIcon.forget(this, app)
+        } else {
+            settings.setAddress(app, address)
+        }
+        services.replaceAll { if (it == app) updated else it }
+        servicesChanged()
+        servicesPanel.refresh()
+        val wasInFront = current?.app == app
+        running.remove(app)?.close()
+        if (wasInFront) {
+            current = null
+            open(updated)
+        }
+    }
+
+    private fun remove(app: StreamApp) {
+        if (app in services && toggle(app)) return // the only one left
+        settings.own -= app
+        SiteIcon.forget(this, app)
+        servicesPanel.refresh()
     }
 
     private fun setLock(on: Boolean): Boolean {
@@ -221,7 +275,7 @@ class MainActivity : ComponentActivity() {
             if (it.isFullscreen) it.goBack()
             it.background(settings.backgroundMusic)
         }
-        val site = running.remove(app) ?: ServiceSession(app, this, Engine.get(this), layoutFor(app))
+        val site = running.remove(app) ?: ServiceSession(app, this, Engine.get(this), layoutFor(app), settings.address(app))
         running[app] = site // back at the end, as the most recently used
         current = site
         settings.last = app
@@ -279,7 +333,12 @@ class MainActivity : ComponentActivity() {
             menu.add(0, 1, 0, R.string.reload)
             menu.add(0, 2, 1, R.string.start_page)
             menu.add(0, 3, 2, R.string.desktop_site).setCheckable(true).isChecked = wantsDesktop(app)
+            menu.add(0, 4, 3, R.string.change_address)
             setOnMenuItemClickListener { item ->
+                if (item.itemId == 4) {
+                    edit(app)
+                    return@setOnMenuItemClickListener true
+                }
                 if (item.itemId == 3) {
                     settings.setDesktopSite(app, !item.isChecked)
                     running[app]?.layout = layoutFor(app)
@@ -309,12 +368,21 @@ class MainActivity : ComponentActivity() {
     // Called by the running sites.
 
     fun onSiteReady(site: ServiceSession) {
+        // A little later, once the site has said which icons it has.
+        if (site.app.isOwn) root.postDelayed({ findIcon(site) }, 3000)
         if (site !== current) return
         stopWaiting()
         // Even a very fast site shows the logo long enough to read as an app opening, not a flicker.
         val shown = SystemClock.uptimeMillis() - coveredAt
         Log.i(TAG, "${site.app} ready after $shown ms")
         cover.postDelayed({ if (site === current && site.hasPainted) cover.reveal() }, (480 - shown).coerceAtLeast(0))
+    }
+
+    private fun findIcon(site: ServiceSession) {
+        if (isDestroyed || running[site.app] !== site) return
+        SiteIcon.find(applicationContext, Engine.get(this), site.app, settings.address(site.app), site.manifest) {
+            if (!isDestroyed) switcher.setServices(services)
+        }
     }
 
     fun onSiteFailed(site: ServiceSession) {

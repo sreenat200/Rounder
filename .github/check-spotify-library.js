@@ -23,6 +23,26 @@ const agent = (full) => `Mozilla/5.0 (${full ? "X11; Linux x86_64" : "Android 14
   console.log("TAP opened", popup.url());
   await popup.close();
 
+  // Signed out, Spotify never folds the panel. This lets it, as it does for someone who has signed in.
+  let unlocked = 0;
+  await context.route(/web-player\.[0-9a-f]+\.js/, async (route) => {
+    const answer = await route.fetch();
+    const text = await answer.text();
+    const signedIn = text.replace(/=!e,(\w=\(0,\w\.U\)\(`\(min-width: )/, (all, rest) => { unlocked++; return `=!0,${rest}`; });
+    await route.fulfill({ response: answer, body: signedIn });
+  });
+  const folded = (page) => page.evaluate(() => {
+    const panel = document.querySelector("#Desktop_LeftSidebar_Id");
+    return `width Spotify gives it ${panel.style.getPropertyValue("--left-sidebar-width")}, words: ${panel.innerText.replace(/\s+/g, " ").slice(0, 160)}`;
+  });
+  const plain = await context.newPage();
+  await plain.goto("https://open.spotify.com/?full", { waitUntil: "domcontentloaded" });
+  await plain.waitForTimeout(6000);
+  console.log("UNLOCKED", unlocked, "WITHOUT ROUNDER", await folded(plain));
+  // What Spotify saved just now, for this screen size too, is there when the library opens.
+  console.log("SAVED", await plain.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([key]) => /left-sidebar-state/.test(key)))));
+  await plain.close();
+
   const library = await context.newPage();
   await library.addInitScript(`(() => {${read("spotify.js").replace("location.hash === LIBRARY", "true")}})()`);
   await library.goto("https://open.spotify.com/?full", { waitUntil: "domcontentloaded" });
@@ -31,6 +51,7 @@ const agent = (full) => `Mozilla/5.0 (${full ? "X11; Linux x86_64" : "Android 14
   await library.evaluate(() => document.querySelector("#onetrust-close-btn-container button, .onetrust-close-btn-handler")?.click());
   await library.waitForTimeout(1000);
   console.log("WIDTH", await library.evaluate(() => `${document.documentElement.scrollWidth} of ${innerWidth}, panel ${document.querySelector("#Desktop_LeftSidebar_Id").getBoundingClientRect().width}, viewport ${document.querySelector("meta[name=viewport]")?.content}`));
+  console.log("UNLOCKED", unlocked, "WITH ROUNDER", await folded(library));
   await shot(library, "library");
   await library.evaluate(() => { history.pushState(null, "", "/playlist/37i9dQZF1DXcBWIGoYBM5M"); });
   await player.waitForTimeout(6000);

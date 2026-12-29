@@ -1,0 +1,7 @@
+/* Full sites shown at a phone's width can have something wider than the screen, and then the whole page
+   slides sideways. See fit.js. A site asked for as "Desktop site" is laid out wider than this. */
+@media (max-width: 979px) {
+  html {
+    overflow-x: hidden !important;
+  }
+}

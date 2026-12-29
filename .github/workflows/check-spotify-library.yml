@@ -1,6 +1,11 @@
-# Run by hand from the Actions tab if Your Library stops opening in Spotify.
+# Checks what the add-on does on the live sites. Run it by hand from the Actions tab.
 name: Check Spotify library
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      check:
+        description: "spotify, addon or youtube"
+        default: spotify
 permissions:
   contents: read
 jobs:
@@ -9,5 +14,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - run: npm install --no-save playwright && npx playwright install --with-deps firefox
-      - run: node .github/check-spotify-library.js
+      - if: inputs.check != 'addon'
+        run: npm install --no-save playwright && npx playwright install --with-deps firefox
+      - if: inputs.check == 'spotify'
+        run: node .github/check-spotify-library.js
+      - if: inputs.check == 'youtube'
+        run: |
+          node .github/check-youtube-search.js
+          if [ -f app/src/main/assets/no-app-prompts/youtube.css ]; then echo "WITH ROUNDER"; ADDON=1 node .github/check-youtube-search.js; fi
+      - if: inputs.check == 'addon'
+        run: python3 -m pip install --quiet --break-system-packages selenium && python3 .github/check-addon.py
