@@ -20,7 +20,8 @@ open("site/fitted.html", "w").write(page % (f"<style>{css}</style>", f"<script>{
 open("site/plain.html", "w").write(page % ("", ""))
 open("site/app.json", "w").write('{"name":"Home films","icons":[{"src":"icon.png","sizes":"192x192","type":"image/png"}]}')
 P
-(cd site && python3 -m http.server 8000 > ../shots/server.txt 2>&1) &
+python3 -m http.server 8000 --directory site > shots/server.txt 2>&1 &
+trap "kill $!" EXIT
 limit=150 adb install -r "$1" || exit 1
 adb root; sleep 4; timeout 60 "$(type -P adb)" wait-for-device
 adb logcat -c
