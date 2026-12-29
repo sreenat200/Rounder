@@ -12,7 +12,8 @@ with zipfile.ZipFile(ZIP, "w") as z:
 WIDEN = """
   const wide = document.createElement("div");
   wide.style = "position:absolute;top:0;left:0;width:900px;height:5px";
-  document.body.append(wide);"""
+  document.body.append(wide);
+  document.body.style.minHeight = "3000px";"""
 
 
 def look(with_addon):
@@ -35,6 +36,12 @@ def look(with_addon):
             before = browser.execute_script("return innerWidth")
             browser.execute_script(WIDEN)
             time.sleep(1)
+            webdriver.ActionChains(browser).scroll_by_amount(300, 0).perform()
+            time.sleep(1)
+            sideways = browser.execute_script("return scrollX")
+            webdriver.ActionChains(browser).scroll_by_amount(0, 300).perform()
+            time.sleep(1)
+            print("SCROLL", kind, url, "sideways", sideways, "down", browser.execute_script("return scrollY"), flush=True)
             print("ADDON", kind, url, browser.execute_script(
                 "return `screen ${document.documentElement.clientWidth}, page before ${arguments[0]}, page with something 900 wide ${innerWidth}, ${document.querySelector('meta[name=viewport]')?.content}`", before), flush=True)
         except Exception as error:

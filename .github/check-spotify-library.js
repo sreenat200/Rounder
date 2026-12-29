@@ -29,7 +29,9 @@ const agent = (full) => `Mozilla/5.0 (${full ? "X11; Linux x86_64" : "Android 14
     const answer = await route.fetch();
     const text = await answer.text();
     const signedIn = text.replace(/=!e,(\w=\(0,\w\.U\)\(`\(min-width: )/, (all, rest) => { unlocked++; return `=!0,${rest}`; });
-    await route.fulfill({ response: answer, body: signedIn });
+    // The Now Playing panel, open for someone who has signed in, is what leaves too little room.
+    const crowded = signedIn.replace(/(\w=\w-\w-24-\(\w!==\w+\.Z\.Disabled\?\w\+8:)\w\)/, (all, rest) => { unlocked++; return `${rest}328)`; });
+    await route.fulfill({ response: answer, body: crowded });
   });
   const folded = (page) => page.evaluate(() => {
     const panel = document.querySelector("#Desktop_LeftSidebar_Id");
@@ -39,11 +41,13 @@ const agent = (full) => `Mozilla/5.0 (${full ? "X11; Linux x86_64" : "Android 14
   await plain.goto("https://open.spotify.com/?full", { waitUntil: "domcontentloaded" });
   await plain.waitForTimeout(6000);
   console.log("UNLOCKED", unlocked, "WITHOUT ROUNDER", await folded(plain));
+  await shot(plain, "without-rounder");
   // What Spotify saved just now, for this screen size too, is there when the library opens.
   console.log("SAVED", await plain.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([key]) => /left-sidebar-state/.test(key)))));
   await plain.close();
 
   const library = await context.newPage();
+  await library.addInitScript(`if (!sessionStorage.ready) { sessionStorage.ready = 1; localStorage.setItem("anonymous:left-sidebar-state", "1"); localStorage.setItem("anonymous:left-sidebar-state:412x865", "1"); }`);
   await library.addInitScript(`(() => {${read("spotify.js").replace("location.hash === LIBRARY", "true")}})()`);
   await library.goto("https://open.spotify.com/?full", { waitUntil: "domcontentloaded" });
   await library.addStyleTag({ content: read("spotify.css") });
@@ -52,6 +56,7 @@ const agent = (full) => `Mozilla/5.0 (${full ? "X11; Linux x86_64" : "Android 14
   await library.waitForTimeout(1000);
   console.log("WIDTH", await library.evaluate(() => `${document.documentElement.scrollWidth} of ${innerWidth}, panel ${document.querySelector("#Desktop_LeftSidebar_Id").getBoundingClientRect().width}, viewport ${document.querySelector("meta[name=viewport]")?.content}`));
   console.log("UNLOCKED", unlocked, "WITH ROUNDER", await folded(library));
+  console.log("SAVED", await library.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([key]) => /left-sidebar-state/.test(key)))));
   await shot(library, "library");
   await library.evaluate(() => { history.pushState(null, "", "/playlist/37i9dQZF1DXcBWIGoYBM5M"); });
   await player.waitForTimeout(6000);

@@ -85,8 +85,9 @@ class ShellTest {
         assertEquals("https://app.plex.tv/desktop/#!/x?a=b", webAddress("https://app.plex.tv/desktop/#!/x?a=b"))
         assertEquals("sites on the internet are always secure", "https://example.com/a", webAddress("http://example.com/a"))
         assertEquals("http://192.168.1.5:8096", webAddress("192.168.1.5:8096"))
+        assertEquals("only looks like one at home", "https://192.168.1.5.example", webAddress("http://192.168.1.5.example"))
         assertEquals("https://192.168.1.5:8920", webAddress("https://192.168.1.5:8920"))
-        for (wrong in listOf("", "netflix", "two words.com", "javascript:alert(1)", "file:///sdcard/a", "https://a:b@example.com", "192.168.1.5.evil", "about:config", "intent://x.com#Intent;end")) {
+        for (wrong in listOf("", "netflix", "two words.com", "javascript:alert(1)", "file:///sdcard/a", "https://a:b@example.com", "192.168.1.300.", "8.8.8.8", "about:config", "intent://x.com#Intent;end")) {
             assertEquals(wrong, null, webAddress(wrong))
         }
     }
@@ -282,7 +283,7 @@ class ShellTest {
         panel.open()
         advance(400)
         shot("services")
-        tap(200f, 243f)
+        tap(200f, 363f)
         assertEquals(listOf(StreamApp.ZEE5), toggled)
         assertEquals(0, belowTouched)
         panel.close()
