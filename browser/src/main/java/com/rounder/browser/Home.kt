@@ -33,6 +33,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
     private var tab: Tab? = null
     private var style = HomeStyle.of(prefs, false)
     private var editing = false
+    private var stale = false
     private var words: TextView? = null
     private var hint = ""
     private var mic: Mic? = null
@@ -47,7 +48,11 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
     private val space get() = prefs.homeSpace.takeIf { it in Shortcuts.SPACES } ?: Shortcuts.SPACES[0]
 
     fun show(tab: Tab?) {
-        if (mic?.level != null) return // someone is speaking; what changed shows up afterwards
+        if (mic?.level != null) {
+            if (tab === this.tab) { stale = true; return } // someone is speaking; what changed shows up afterwards
+            stopListening()
+        }
+        stale = false
         if (tab !== this.tab) editing = false
         val scrolled = cards?.scrollX ?: 0
         this.tab = tab
@@ -508,6 +513,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         // The newest words stay in sight.
         label.ellipsize = if (words.isNullOrEmpty()) TextUtils.TruncateAt.END else TextUtils.TruncateAt.START
         label.setTextColor(if (words == null) hintColour else style.ink)
+        if (words == null && stale) post { if (stale) show(tab) }
     }
 
     override fun onLoudness(level: Float) { if (mic?.level != null) mic?.level = level }

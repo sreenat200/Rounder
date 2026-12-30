@@ -208,7 +208,7 @@ class MainActivity : ComponentActivity() {
         }
         for (i in 0..1) show(i, order[i])
         home.visibility = if (first?.url.isNullOrEmpty()) View.VISIBLE else View.GONE
-        showHome()
+        if (onHome) showHome() else home.stopListening()
         // Private pages stay out of screenshots and the list of recent apps.
         if (first?.isPrivate == true || second?.isPrivate == true) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -483,6 +483,7 @@ class MainActivity : ComponentActivity() {
     // Things on top
 
     fun open(overlay: Overlay) {
+        home.stopListening()
         if (overlay is Sheet) endMessage.run() // it would lie over the buttons
         root.addView(overlay, root.indexOfChild(foot), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         overlays += overlay
