@@ -54,8 +54,9 @@ def nodes():
     return []
 
 
-def find(words, exact=True):
-    for node in nodes():
+def find(words, exact=True, top=False):
+    """Where the words are. The list also holds what is covered; [top] takes the last match, which is in front."""
+    for node in reversed(nodes()) if top else nodes():
         for value in (node.get("text", ""), node.get("content-desc", "")):
             if value == words or not exact and words.lower() in value.lower():
                 x1, y1, x2, y2 = map(int, re.findall(r"\d+", node["bounds"]))
@@ -64,9 +65,9 @@ def find(words, exact=True):
     return None
 
 
-def tap(words, exact=True, wait=1.0, tries=4):
+def tap(words, exact=True, wait=1.0, tries=4, top=False):
     for _ in range(tries):
-        place = find(words, exact)
+        place = find(words, exact, top)
         if place:
             shell("input tap %d %d" % place)
             time.sleep(wait)
@@ -125,7 +126,7 @@ def save():
     menu("Save or print"); tap("Keep for offline", wait=15)
     menu("Save or print"); tap("Save as PDF", wait=10)
     shell("svc wifi disable; svc data disable"); time.sleep(2)
-    menu("Offline pages"); shot("offline-list"); tap("Mysore - Wikipedia", wait=5); shot("offline-page")
+    menu("Offline pages"); shot("offline-list"); tap("Mysore - Wikipedia", wait=6, top=True); shot("offline-page"); swipe(540, 1700, 540, 500); time.sleep(1); shot("offline-lower")
     shell("svc wifi enable; svc data enable"); time.sleep(8)
     menu("Downloads"); shot("downloads"); back()
 
