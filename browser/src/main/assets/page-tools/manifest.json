@@ -1,0 +1,11 @@
+{
+  "manifest_version": 2,
+  "name": "Page tools",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "page-tools@rounder.browser" } },
+  "permissions": ["<all_urls>", "webRequest", "webRequestBlocking", "scripting", "geckoViewAddons", "nativeMessaging", "nativeMessagingFromContent"],
+  "background": { "scripts": ["background.js"] },
+  "content_scripts": [
+    { "matches": ["http://*/*", "https://*/*", "file:///*"], "js": ["content.js"], "run_at": "document_start" }
+  ]
+}

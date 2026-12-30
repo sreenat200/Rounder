@@ -9,4 +9,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Rounder"
-include(":app")
+include(":app", ":browser")

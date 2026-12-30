@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Rounder remote</title>
+<style>
+  :root { color-scheme: light dark; --back: #f5f5f6; --card: #fff; --ink: #111114; --soft: #66666e; --line: #0001 }
+  @media (prefers-color-scheme: dark) { :root { --back: #070709; --card: #16161a; --ink: #f2f2f4; --soft: #9a9aa2; --line: #fff2 } }
+  * { box-sizing: border-box }
+  [hidden] { display: none !important }
+  body { margin: 0; background: var(--back); color: var(--ink); font: 16px/1.45 system-ui, sans-serif }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 28px; max-width: 1040px; margin: 0 auto; padding: 32px 24px }
+  @media (max-width: 760px) { main { grid-template-columns: minmax(0, 1fr) } }
+  form { display: flex; gap: 10px }
+  input { flex: 1; min-width: 0; height: 52px; padding: 0 20px; border: 1px solid var(--line); border-radius: 26px; background: var(--card); color: inherit; font: inherit }
+  button { height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--card); color: inherit; font: inherit; cursor: pointer }
+  form button { height: 52px; border-radius: 26px; background: var(--ink); color: var(--back); font-weight: 600 }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px }
+  #keys { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 28px }
+  ul { list-style: none; margin: 0; padding: 0 }
+  li { display: flex; align-items: center; gap: 4px; margin-bottom: 4px }
+  li button:first-child { flex: 1; min-width: 0; height: 60px; text-align: left; background: none; border-radius: 16px; overflow: hidden }
+  li.now button:first-child { background: var(--card) }
+  li span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  li span + span, p { color: var(--soft); font-size: 14px }
+  img { width: 100%; border-radius: 24px; border: 1px solid var(--line); background: var(--card); min-height: 420px }
+  #pair { max-width: 26rem; margin: 18vh auto 0; padding: 24px }
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px }
+</style>
+<section id="pair">
+  <h1>Control the browser on your phone</h1>
+  <p id="hint">Type the six-digit code shown on the phone.</p>
+  <form id="code"><input inputmode="numeric" maxlength="6" autocomplete="off" aria-label="Code" autofocus><button>Connect</button></form>
+</section>
+<main hidden>
+  <div>
+    <form id="go"><input placeholder="Search or type an address" aria-label="Address" autocomplete="off"><button>Go</button></form>
+    <div id="keys">
+      <button data-do="back">Back</button><button data-do="forward">Forward</button><button data-do="reload">Reload</button>
+      <button data-do="up">Scroll up</button><button data-do="down">Scroll down</button><button data-do="play">Play or pause</button>
+    </div>
+    <ul id="tabs"></ul>
+  </div>
+  <div><img id="screen" alt="The phone's current page"><p id="note"></p></div>
+</main>
+<script>
+  const $ = (selector) => document.querySelector(selector);
+  const post = (path, body = "") => fetch(path, { method: "POST", headers: { "X-Rounder": "1" }, body });
+  const run = async (action, value = "") => { await post("/run", JSON.stringify({ do: action, value })); setTimeout(refresh, 500); };
+  let timer;
+
+  async function refresh() {
+    clearTimeout(timer);
+    let answer;
+    try { answer = await post("/state"); } catch { $("#note").textContent = "The phone can't be reached. Is the app still open?"; timer = setTimeout(refresh, 5000); return; }
+    if (!answer.ok) { $("main").hidden = true; $("#pair").hidden = false; return; }
+    $("main").hidden = false; $("#pair").hidden = true;
+    const state = await answer.json();
+    $("#tabs").replaceChildren(...state.tabs.map((tab) => {
+      const row = document.createElement("li");
+      row.className = tab.current ? "now" : "";
+      const open = row.appendChild(document.createElement("button"));
+      open.appendChild(document.createElement("span")).textContent = tab.title + (tab.playing ? " (playing)" : "");
+      open.appendChild(document.createElement("span")).textContent = tab.url;
+      open.onclick = () => run("select", tab.id);
+      const close = row.appendChild(document.createElement("button"));
+      close.textContent = "Close";
+      close.onclick = () => run("close", tab.id);
+      return row;
+    }));
+    const picture = state.private ? null : await post("/picture");
+    $("#screen").hidden = !picture?.ok;
+    $("#note").textContent = state.private ? "A private tab is open on the phone, so it isn't shown here." : "";
+    if (picture?.ok) { URL.revokeObjectURL($("#screen").src); $("#screen").src = URL.createObjectURL(await picture.blob()); }
+    if (!document.hidden) timer = setTimeout(refresh, 3000);
+  }
+  $("#code").onsubmit = async (event) => {
+    event.preventDefault();
+    const answer = await post("/pair", $("#code input").value);
+    $("#code input").value = "";
+    if (answer.ok) refresh(); else $("#hint").textContent = "That code isn't right. Look at the phone again; it changes after a few tries.";
+  };
+  $("#go").onsubmit = (event) => { event.preventDefault(); run("go", $("#go input").value); };
+  for (const key of document.querySelectorAll("[data-do]")) key.onclick = () => run(key.dataset.do);
+  document.onvisibilitychange = () => { if (!document.hidden) refresh(); };
+  refresh();
+</script>
+</html>

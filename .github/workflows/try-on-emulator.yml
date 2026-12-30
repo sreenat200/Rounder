@@ -8,6 +8,9 @@ on:
       services:
         description: "Service names from StreamApp.kt, separated by spaces"
         default: "NETFLIX YOUTUBE HOTSTAR STREMIO ZEE5 PRIME SPOTIFY NETFLIX"
+      browser:
+        description: "Try Rounder Browser instead: names of steps from try-browser.py, or all"
+        default: ""
       own:
         description: "Open a website the person added instead"
         type: boolean
@@ -23,7 +26,7 @@ permissions:
 jobs:
   emulator:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -31,7 +34,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew --console=plain :app:assembleRelease
+      - run: ./gradlew --console=plain ${{ inputs.browser && ':browser' || ':app' }}:assembleRelease
       - name: Allow hardware acceleration
         run: sudo chmod 666 /dev/kvm
       - run: python3 -m pip install --quiet --break-system-packages pillow
@@ -44,9 +47,10 @@ jobs:
           cores: 4
           ram-size: 6144M
           disable-animations: false
-          script: if [ "$OWN" = true ]; then bash .github/try-own-website.sh app/build/outputs/apk/release/app-x86_64-release.apk; else bash .github/try-on-emulator.sh app/build/outputs/apk/release/app-x86_64-release.apk "$SERVICES"; fi
+          script: if [ -n "$BROWSER" ]; then python3 .github/try-browser.py browser/build/outputs/apk/release/browser-x86_64-release.apk ${BROWSER/#all/}; elif [ "$OWN" = true ]; then bash .github/try-own-website.sh app/build/outputs/apk/release/app-x86_64-release.apk; else bash .github/try-on-emulator.sh app/build/outputs/apk/release/app-x86_64-release.apk "$SERVICES"; fi
         env:
           SERVICES: ${{ inputs.services }}
+          BROWSER: ${{ inputs.browser }}
           OWN: ${{ inputs.own }}
           MEASURE_MEMORY: ${{ inputs.memory }}
       - uses: actions/upload-artifact@v7

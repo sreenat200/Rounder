@@ -1,0 +1,24 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new"
+        android:icon="@drawable/ic_plus"
+        android:shortcutShortLabel="@string/new_tab">
+        <intent
+            android:action="com.rounder.browser.new"
+            android:targetClass="com.rounder.browser.MainActivity"
+            android:targetPackage="com.rounder.browser">
+            <extra android:name="screen" android:value="new" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="private"
+        android:icon="@drawable/ic_mask"
+        android:shortcutShortLabel="@string/new_private_tab">
+        <intent
+            android:action="com.rounder.browser.private"
+            android:targetClass="com.rounder.browser.MainActivity"
+            android:targetPackage="com.rounder.browser">
+            <extra android:name="screen" android:value="private" />
+        </intent>
+    </shortcut>
+</shortcuts>

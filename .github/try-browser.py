@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""Drives Rounder Browser on an emulator through real websites and keeps a picture of each step.
+
+Usage: try-browser.py APK [STEP...]   (every step if none is named)
+A small copy of each picture also goes in the log as base64.
+"""
+import base64, io, json, os, re, subprocess, sys, time, traceback, urllib.request
+import xml.etree.ElementTree as ET
+from PIL import Image
+
+APP = "com.rounder.browser"
+os.makedirs("shots", exist_ok=True)
+
+
+def adb(*args, limit=45, binary=False):
+    done = subprocess.run(["adb", *args], stdin=subprocess.DEVNULL, capture_output=True, timeout=limit)
+    return done.stdout if binary else done.stdout.decode(errors="replace")
+
+
+def shell(command, limit=45):
+    return adb("shell", command, limit=limit)
+
+
+def shot(name):
+    data = adb("exec-out", "screencap", "-p", binary=True)
+    open(f"shots/{name}.png", "wb").write(data)
+    image = Image.open(io.BytesIO(data)).convert("RGB")
+    image.thumbnail((360, 800))
+    small = io.BytesIO()
+    image.save(small, "JPEG", quality=62)
+    print("SHOT", name, base64.b64encode(small.getvalue()).decode(), flush=True)
+
+
+def nodes():
+    for _ in range(3):
+        shell("uiautomator dump /sdcard/ui.xml", limit=40)
+        text = adb("exec-out", "cat", "/sdcard/ui.xml")
+        if text.startswith("<?xml"):
+            return [n.attrib for n in ET.fromstring(text).iter("node")]
+        time.sleep(1)
+    return []
+
+
+def find(words, exact=True):
+    for node in nodes():
+        for value in (node.get("text", ""), node.get("content-desc", "")):
+            if value == words or not exact and words.lower() in value.lower():
+                x1, y1, x2, y2 = map(int, re.findall(r"\d+", node["bounds"]))
+                if x2 > x1 and y2 > y1:
+                    return (x1 + x2) // 2, (y1 + y2) // 2
+    return None
+
+
+def tap(words, exact=True, wait=1.0, tries=4):
+    for _ in range(tries):
+        place = find(words, exact)
+        if place:
+            shell("input tap %d %d" % place)
+            time.sleep(wait)
+            return
+        time.sleep(1)
+    raise AssertionError(f"“{words}” isn't on the screen")
+
+
+def swipe(x1, y1, x2, y2, ms=250):
+    shell(f"input swipe {x1} {y1} {x2} {y2} {ms}")
+
+
+def type_text(words):
+    shell("input text " + words.replace(" ", "%s"))
+
+
+def back(wait=0.8):
+    shell("input keyevent BACK")
+    time.sleep(wait)
+
+
+def go(url, wait=12):
+    shell(f"am start -n {APP}/.MainActivity -a android.intent.action.VIEW -d '{url}'")
+    time.sleep(wait)
+
+
+def menu(name, wait=1.5):
+    tap("Menu")
+    tap(name, wait=wait)
+
+
+# Steps
+
+def start():
+    print(shell(f"am start -W -n {APP}/.MainActivity"))
+    time.sleep(3)
+    shot("start")
+
+
+def read():
+    go("https://en.wikipedia.org/wiki/Moon")
+    shot("wiki")
+    for _ in range(3): swipe(540, 1700, 540, 700)
+    time.sleep(1); shot("wiki-scrolled")
+    swipe(540, 900, 540, 1500); time.sleep(1); shot("wiki-bar-back")
+    menu("Reader", 3); shot("reader")
+    back(1.5)
+    menu("Find in page"); type_text("lunar"); time.sleep(2); shot("find")
+    tap("Close")
+    tap("About this site", wait=2.5); shot("site-sheet"); back()
+    menu("Zoom"); tap("Larger"); tap("Larger"); shot("zoom"); tap("Smaller"); tap("Smaller"); back()
+
+
+def save():
+    go("https://en.wikipedia.org/wiki/Mysore", 10)
+    menu("Save or print"); tap("Keep for offline", wait=15)
+    menu("Save or print"); tap("Save as PDF", wait=10)
+    shell("svc wifi disable; svc data disable"); time.sleep(2)
+    menu("Offline pages"); shot("offline-list"); tap("Mysore", exact=False, wait=4); shot("offline-page")
+    shell("svc wifi enable; svc data enable"); time.sleep(8)
+    menu("Downloads"); shot("downloads"); back()
+
+
+def download():
+    go("https://codeload.github.com/StevenBlack/hosts/zip/refs/tags/3.14.0", 6)
+    shot("download-ask"); tap("Download", wait=2) if find("Download") else tap("DOWNLOAD", wait=2)
+    time.sleep(6); menu("Downloads"); shot("download-list"); back()
+
+
+def developer():
+    go("https://example.com", 6)
+    menu("Developer"); tap("Console and network", wait=4); shot("console")
+    go("https://example.org", 6)
+    menu("Developer"); tap("Page source", wait=5); shot("source")
+
+
+def translate():
+    go("https://de.wikipedia.org/wiki/Mond", 12)
+    menu("Translate", 4); shot("translate-sheet")
+    tap("Translate"); time.sleep(40); shot("translated")
+
+
+def dark():
+    go("https://example.com", 5)
+    menu("Settings"); tap("Appearance"); tap("Dark pages"); back(); back(); time.sleep(2); shot("dark-page")
+    menu("Settings"); tap("Appearance"); tap("Dark pages"); back(); back()
+
+
+def extension():
+    menu("Extensions", 2); shot("extensions")
+    tap("Add", wait=12); shot("extension-ask")
+    tap("Add", wait=8) if find("Add") else tap("ADD", wait=8)
+    shot("extension-added"); back()
+
+
+def tabs():
+    go("https://github.com", 8); go("https://www.openstreetmap.org", 8)
+    menu("New private tab", 2); shot("private-start")
+    tap("Tabs", exact=False) if not find("1 tab") else tap("1 tab")
+    tap("Tabs"); time.sleep(2); shot("tabs")
+    tap("Close tab", exact=False) if False else None
+    back(); back()
+
+
+def split():
+    go("https://en.wikipedia.org/wiki/Moon", 8)
+    menu("Split screen"); tap("Another copy of this page", wait=7); shot("split")
+    menu("End split", 2); shot("split-ended")
+
+
+def youtube():
+    go("https://m.youtube.com/watch?v=jNQXAC9IVRw", 16); shot("youtube")
+    shell("input keyevent HOME"); time.sleep(4)
+    print("SOUND", re.findall(r"state=PlaybackState \{state=\w+", shell("dumpsys media_session"))[:3])
+    shell("cmd statusbar expand-notifications"); time.sleep(2); shot("sound-notification"); shell("cmd statusbar collapse")
+
+
+def ads():
+    go("https://www.speedtest.net", 14); shot("ads"); tap("About this site", wait=3); shot("ads-sheet"); back()
+
+
+def remote():
+    menu("Tools"); tap("Remote control"); tap("Allow remote control", exact=False, wait=2); shot("remote")
+    code = next(n["content-desc"] for n in nodes() if re.fullmatch(r"(\d ){5}\d", n.get("content-desc", ""))).replace(" ", "")
+    adb("forward", "tcp:8642", "tcp:8642")
+
+    def ask(path, body="", cookie=""):
+        request = urllib.request.Request("http://127.0.0.1:8642" + path, body.encode(), {"X-Rounder": "1", "Cookie": cookie}, method="POST")
+        return urllib.request.urlopen(request, timeout=15)
+
+    cookie = ask("/pair", code).headers["Set-Cookie"].split(";")[0]
+    back(); back()
+    ask("/run", json.dumps({"do": "open", "value": "example.net"}), cookie); time.sleep(8)
+    state = json.load(ask("/state", "", cookie))
+    print("REMOTE", [tab["url"] for tab in state["tabs"]])
+    open("shots/remote-picture.jpg", "wb").write(ask("/picture", "", cookie).read())
+    assert any("example.net" in tab["url"] and tab["current"] for tab in state["tabs"])
+    shot("remote-opened")
+
+
+def automation():
+    go("https://en.wikipedia.org/wiki/Moon", 8)
+    menu("Tools"); tap("Automations"); tap("Record on en.wikipedia.org", wait=2)
+    tap("Natural satellite", exact=False, wait=8) if find("natural satellite", exact=False) else shell("input tap 400 1100")
+    time.sleep(6); shot("recording"); tap("Done", wait=2); shot("automation-name")
+    tap("Save", wait=2) if find("Save") else tap("SAVE", wait=2)
+    shot("automation"); tap("Run", wait=14); shot("automation-ran")
+
+
+def film():
+    menu("Tools"); tap("Record the screen", wait=3); shot("film-ask")
+    for words in ("Start now", "Start", "Start recording"):
+        if find(words): tap(words, wait=3); break
+    go("https://example.com", 6); shot("filming"); tap("Stop", wait=3); shot("filmed")
+
+
+def phone():
+    """Restarts the app: tabs come back, and nothing is left on in the background."""
+    shell(f"am force-stop {APP}"); time.sleep(1)
+    print(shell(f"am start -W -n {APP}/.MainActivity")); time.sleep(8); shot("restarted")
+    print("MEMORY", " ".join(re.findall(rf"([\d,]+K): {APP}\S*", shell("dumpsys meminfo", limit=90))[:8]))
+    print(re.findall(r"(?:Total frames|Janky frames|\d+th percentile).*", shell(f"dumpsys gfxinfo {APP}"))[:8])
+
+
+STEPS = [start, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, phone]
+
+print(adb("install", "-r", "-g", sys.argv[1], limit=170))
+adb("logcat", "-c")
+shell("settings put global hide_error_dialogs 1")
+bad = []
+for step in [s for s in STEPS if s.__name__ in sys.argv[2:] or len(sys.argv) == 2 or s is start]:
+    began = time.time()
+    try:
+        step()
+        print("RESULT", step.__name__, "ok", round(time.time() - began), flush=True)
+    except Exception as problem:
+        bad.append(step.__name__)
+        print("RESULT", step.__name__, "FAILED", repr(problem)[:300], flush=True)
+        traceback.print_exc()
+        try: shot("failed-" + step.__name__)
+        except Exception: pass
+        for _ in range(4): back(0.3)
+        shell(f"am start -n {APP}/.MainActivity"); time.sleep(2)
+log = adb("logcat", "-d", limit=60)
+open("shots/log.txt", "w").write(log)
+crash = [line for line in log.split("\n") if re.search(r"FATAL EXCEPTION|AndroidRuntime:|Fatal signal|ANR in", line)]
+print("\n".join(line[:220] for line in crash[:50]))
+sys.exit(1 if bad or any(APP in line for line in crash) else 0)

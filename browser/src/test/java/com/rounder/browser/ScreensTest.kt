@@ -1,0 +1,119 @@
+package com.rounder.browser
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import java.io.File
+import java.time.LocalDateTime
+import javax.crypto.KeyGenerator
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+
+/** Draws every screen into build/screens, to look at. A screen that can't be drawn fails. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w412dp-h892dp-xhdpi")
+class ScreensTest {
+    private lateinit var ui: MainActivity
+    private var activity: ActivityController<MainActivity>? = null
+
+    @Before fun fill() {
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        Browser.key = { key }
+        Browser.start(RuntimeEnvironment.getApplication())
+        Browser.prefs.theme = "dark"
+    }
+
+    private fun open() {
+        activity?.pause()?.stop()?.destroy()
+        activity = Robolectric.buildActivity(MainActivity::class.java).setup().also { ui = it.get() }
+        settle()
+    }
+
+    private fun settle() = ShadowLooper.idleMainLooper(700, java.util.concurrent.TimeUnit.MILLISECONDS)
+
+    private fun shot(name: String) {
+        settle()
+        val root = ui.window.decorView
+        root.measure(View.MeasureSpec.makeMeasureSpec(824, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1784, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, 824, 1784)
+        settle()
+        val picture = Bitmap.createBitmap(824, 1784, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(picture))
+        val file = File("build/screens/$name.png").apply { parentFile!!.mkdirs() }
+        file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun someData() {
+        val store = Browser.store
+        for ((url, title) in listOf("https://en.wikipedia.org/" to "Wikipedia", "https://github.com/" to "GitHub", "https://www.theguardian.com/" to "The Guardian", "https://news.ycombinator.com/" to "Hacker News", "https://www.bbc.co.uk/" to "BBC")) store.addBookmark(url, title, if ("news" in url) "News" else "")
+        for ((i, one) in listOf("https://developer.mozilla.org/en-US/" to "MDN Web Docs", "https://www.openstreetmap.org/" to "OpenStreetMap", "https://archive.org/" to "Internet Archive").withIndex()) { store.visited(one.first, System.currentTimeMillis() - i * 50_000_000L); store.titled(one.first, one.second) }
+        store.addDownload("https://a.com/a.pdf", "Boarding pass.pdf", "application/pdf").let { store.downloadEnded(it, null, 482_000, "done") }
+        store.addDownload("https://a.com/b.zip", "Holiday photos.zip", "application/zip").let { store.downloadEnded(it, null, 0, "failed") }
+        store.addOffline("https://en.wikipedia.org/wiki/Moon", "Moon", "x.html")
+        Browser.vault!!.put(Login("1", "https://github.com", "asha", "x", "", "", 1))
+        Browser.vault!!.put(Card("1", "Asha Rao", "4111111111111111", "8", "2029"))
+        Browser.vault!!.put(Address("1", "Asha Rao", "12 Lake Road", "Mysuru", "Karnataka", "570001", "IN", "", "", 1))
+    }
+
+    private fun tab(url: String, title: String, private: Boolean = false) = Tab(Browser.profile, private).apply { this.url = url; this.title = title }
+
+    @Test fun home() {
+        open(); shot("home-first")
+        someData()
+        open(); shot("home")
+        ui.editAddress(); shot("address")
+        ui.closeAllScreens()
+        Browser.prefs.theme = "light"
+        open(); shot("home-light")
+        Browser.tabs.open(null, true); shot("home-private")
+        Browser.prefs.barOnTop = true
+        Browser.tabs.open(null, false)
+        open(); shot("home-top")
+    }
+
+    @Test fun page() {
+        someData()
+        open()
+        val tabs = Browser.tabs
+        val first = tab("https://en.wikipedia.org/wiki/Moon", "Moon - Wikipedia")
+        tabs.add(first)
+        first.canBack = true
+        first.progress = 60
+        ui.onTabUpdated(first)
+        shot("page")
+        ui.openMenu(); shot("menu"); ui.closeAllScreens()
+        tabs.add(tab("https://github.com/", "GitHub"), select = false)
+        tabs.add(tab("https://news.ycombinator.com/", "Hacker News").apply { pinned = true }, select = false)
+        tabs.group(tabs.all.last { it.title == "GitHub" }, "Work")
+        ui.openTabs(); shot("tabs")
+        ui.tabMenu(tabs.all.last()) {}; shot("tab-menu"); ui.closeAllScreens()
+        ui.say("Bookmarked", "Edit"); ui.showTask("Recording your taps", "Done") {}; shot("messages")
+        ui.findInPage()
+        Browser.prefs.theme = "light"
+        open(); ui.openTabs(); shot("tabs-light"); ui.closeAllScreens()
+        ui.openMenu(); shot("menu-light")
+    }
+
+    @Test fun screens() {
+        someData()
+        Automations.save(Automation("1", "Morning paper", listOf(Step.of("open", "url" to "https://www.bbc.co.uk/news"), Step.of("tap", "words" to "Sign in"), Step.of("wait", "seconds" to 3), Step.of("pdf"))))
+        Schedule.save(Task("1", "The Guardian", "https://www.theguardian.com/", "", LocalDateTime.now().plusHours(2), "weekdays"))
+        open()
+        val all = listOf<Pair<String, MainActivity.() -> Unit>>(
+            "bookmarks" to { openBookmarks() }, "bookmark-edit" to { editBookmark(Browser.store.bookmarks().first()) }, "history" to { openHistory() }, "clear" to { openClear() },
+            "downloads" to { openDownloads() }, "offline" to { openOffline() }, "passwords" to { openPasswords() }, "profiles" to { openProfiles() },
+            "tools" to { openTools() }, "automations" to { openAutomations() }, "automation" to { openAutomation(Automations.all.first()) }, "schedule" to { openSchedule() },
+            "sync" to { openSync() }, "remote" to { openRemote() }, "settings" to { openSettings() }, "help" to { openHelp() }, "about" to { openAbout() },
+        ) + listOf("General", "Appearance", "Privacy", "Sites", "Connection", "Accessibility").map { section -> "settings-$section" to fun MainActivity.() { openSettings(section) } }
+        for ((name, show) in all) { ui.show(); shot(name); ui.closeAllScreens(); settle() }
+    }
+}
