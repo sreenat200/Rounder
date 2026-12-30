@@ -91,4 +91,11 @@ class LogicTest {
             </DL><p></DL>"""
         assertEquals(listOf("One's|", "Two|Work", "Three|"), BookmarkFile.read(file).map { it.title + "|" + it.folder })
     }
+
+    @Test fun `the letter of a site ignores its language`() {
+        assertEquals("wikipedia.org", nameOf("en.wikipedia.org"))
+        assertEquals("bbc.co.uk", nameOf("bbc.co.uk"))
+        assertEquals("hp.co.uk", nameOf("hp.co.uk"))
+        assertEquals("ft.com", nameOf("ft.com"))
+    }
 }

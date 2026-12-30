@@ -66,9 +66,9 @@ private fun MainActivity.allSettings(): List<Setting> = Settings(this).apply {
     link("Default browser", { "Open links from other apps here" }, "default") { askToBeDefault() }
 
     section = "Appearance"
-    pick("Theme", listOf("system" to "Same as the phone", "light" to "Light", "dark" to "Dark"), prefs::theme, "dark mode light night") { restyle() }
+    pick("Theme", listOf("system" to "Same as the phone", "light" to "Light", "dark" to "Dark"), prefs::theme, "dark mode light night") { restyle("Appearance") }
     flag("Dark pages", "Darkens websites that are only light", prefs::darkPages, "dark mode night") { Browser.tabs.all.forEach { it.tools.setUp() } }
-    pick("Address bar", listOf(false to "At the bottom", true to "At the top"), prefs::barOnTop, "toolbar position") { recreate() }
+    pick("Address bar", listOf(false to "At the bottom", true to "At the top"), prefs::barOnTop, "toolbar position") { restyle("Appearance") }
     flag("Hide the bar while scrolling", null, prefs::hideBar, "toolbar") { onTabChosen() }
     link("Text size", { "${prefs.textSize}%" }, "font bigger") {
         sheet("Text size on websites") { percentage(50..250, 10, prefs.textSize) { prefs.textSize = it; engine() } }

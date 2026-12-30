@@ -47,4 +47,10 @@ fun hostOf(url: String): String {
 /** The host as shown to people. */
 fun siteOf(url: String): String = hostOf(url).removePrefix("www.").removePrefix("m.").ifEmpty { url }
 
+/** [site] without a language in front: "wikipedia.org" for "en.wikipedia.org". */
+fun nameOf(site: String): String {
+    val rest = site.substringAfter(".", "")
+    return if (site.indexOf('.') == 2 && '.' in rest && !rest.startsWith("co.") && !rest.startsWith("com.")) rest else site
+}
+
 fun isWeb(url: String) = url.startsWith("https://") || url.startsWith("http://")

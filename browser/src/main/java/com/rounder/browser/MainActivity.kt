@@ -108,6 +108,7 @@ class MainActivity : ComponentActivity() {
         // The start page is on screen before the engine starts, so opening the app never waits for it.
         root.post { Engine.start(this) }
         if (state == null) root.post { handle(intent) }
+        returnTo?.let { returnTo = null; openSettings(it) }
         Icons.work.execute { java.io.File(cacheDir, "uploads").deleteRecursively() }
         if (SyncFile.isOn) SyncFile.sync()
     }
@@ -181,8 +182,9 @@ class MainActivity : ComponentActivity() {
         arrange()
     }
 
-    /** Draws the app again after a change to how it looks. */
-    fun restyle() {
+    /** Draws the app again after a change to how it looks, and goes [back] to the page of settings it was made on. */
+    fun restyle(back: String? = null) {
+        returnTo = back
         Look.choose(this, Browser.prefs)
         Engine.apply()
         recreate()
@@ -644,4 +646,8 @@ class MainActivity : ComponentActivity() {
     }
 
     fun openUri(uri: Uri) = runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+
+    private companion object {
+        var returnTo: String? = null
+    }
 }

@@ -31,3 +31,21 @@ You need JDK 17 or newer and the Android SDK.
 The services are listed in `StreamApp.kt`. Sites run in GeckoView, the engine behind Firefox. `assets/no-app-prompts` is the small add-on that hides "get the app" prompts and website footers. The *Check sites* workflow lists what it hides on every service.
 
 `app/debug.keystore` is a public test key. Sign with your own key before giving the app to other people.
+
+## Rounder Browser
+
+A full browser in the same style and on the same engine, in the `browser` folder. It installs next to Rounder and shares nothing with it.
+
+- **Pages:** tabs with groups and pins, private tabs, split screen, find, reader, translation on the phone, zoom, desktop site, print, PDF, offline pages, developer tools.
+- **Yours:** bookmarks, history, downloads, passwords, cards and addresses locked with a key that stays on the phone, profiles and a guest mode.
+- **Protection:** ad blocker, tracking protection, cookie, pop-up and JavaScript controls, per-site permissions, secure DNS, proxy, Firefox extensions.
+- **Tools:** recorded automations, scheduled pages, screen recording, remote control over Wi-Fi, sync through one locked file.
+
+What it leaves to others, because it has no server: a VPN (it opens Android's own VPN settings), and a cloud browser (it opens the one you run yourself).
+
+```
+./gradlew :browser:assembleRelease        # APKs in browser/build/outputs/apk/release
+./gradlew :browser:testDebugUnitTest      # tests; pictures in browser/build/screens
+```
+
+The *Try on emulator* workflow drives it through real websites when its `browser` field is filled in.

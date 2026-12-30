@@ -124,7 +124,10 @@ class Tabs(private val file: File?, private val profile: Profile) {
     /** Puts the least recently used pages to sleep until only [keep] are loaded. Playing pages are left alone. */
     fun rest(keep: Int) {
         val awake = all.filter { it.isAwake && it !== current && it !== beside && !it.isPlaying && !it.isBusy }
-        awake.sortedByDescending { it.lastSeen }.drop((keep - 1).coerceAtLeast(0)).forEach { it.sleep() }
+        awake.sortedByDescending { it.lastSeen }.drop((keep - 1).coerceAtLeast(0)).forEach { tab ->
+            // The engine forgets private sign-ins with the last private page, so one always stays.
+            if (!tab.isPrivate || all.count { it.isPrivate && it.isAwake } > 1) tab.sleep()
+        }
     }
 
     fun sleepAll() = all.forEach { it.sleep() }

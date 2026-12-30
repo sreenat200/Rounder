@@ -129,13 +129,14 @@ class SiteIcon(context: Context, private val look: Look) : View(context) {
 
     fun show(url: String, icon: Bitmap? = Icons.saved(hostOf(url))) {
         image = icon
-        letter = siteOf(url).firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "·"
+        letter = nameOf(siteOf(url)).firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "·"
         invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
         val size = width.toFloat()
-        canvas.drawColor(look.raised)
+        paint.color = look.raised
+        canvas.drawRoundRect(0f, 0f, size, height.toFloat(), size * 0.28f, size * 0.28f, paint)
         val image = image
         if (image != null) {
             // Small pictures get a border of tile rather than being blown up.

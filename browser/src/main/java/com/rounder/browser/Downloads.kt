@@ -73,7 +73,7 @@ object Downloads {
             var target: Target? = null
             val ok = runCatching {
                 target = Target.create(name, mime)
-                target!!.open().use { out -> body.use { copy(it, out, download) } }
+                target.open().use { out -> body.use { copy(it, out, download) } }
                 // The connection can end early without an error.
                 !download.stopped && (size <= 0 || download.got >= size)
             }.getOrDefault(false)

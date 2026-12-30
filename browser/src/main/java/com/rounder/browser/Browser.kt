@@ -69,6 +69,7 @@ object Browser {
         Look.choose(app, prefs)
         open(profiles.firstOrNull { it.id == prefs.profile } ?: profiles.first())
         store.downloadsInterrupted()
+        leaving()
     }
 
     private fun folder(profile: Profile) = File(app.filesDir, "profile-" + profile.id.ifEmpty { "main" })
@@ -118,10 +119,10 @@ object Browser {
         prefs.profiles = JSONArray(all.map { JSONObject().put("id", it.id).put("name", it.name) }).toString()
     }
 
-    /** Someone chose to have nothing kept: runs when the app is closed for good. */
+    /** Someone chose to have nothing kept: runs when the app is closed, and again at the next start in case Android ended it first. */
     fun leaving() {
         if (!prefs.clearOnExit) return
         store.clearHistory()
-        Engine.clear(Engine.CLEARING.fold(0L) { all, one -> all or one.flags })
+        if (Engine.runtime != null) Engine.clear(Engine.LEAVING)
     }
 }

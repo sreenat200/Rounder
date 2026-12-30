@@ -54,6 +54,7 @@ object Engine {
             Addons.start(runtime)
             waiting.toList().also { waiting.clear() }.forEach { it() }
         }
+        if (prefs.clearOnExit) runtime.storageController.clearData(LEAVING)
         // Without the page tools the browser should still open pages.
         runtime.webExtensionController.ensureBuiltIn(TOOLS, TOOLS_ID).whenDone({ done(null) }) { tools ->
             if (tools == null) return@whenDone done(null)
@@ -162,6 +163,9 @@ object Engine {
         Clearing("Saved images and files", "Pages load a little slower at first", ClearFlags.ALL_CACHES),
         Clearing("Site permissions", "Camera, location and other choices", ClearFlags.PERMISSIONS or ClearFlags.SITE_SETTINGS),
     )
+
+    /** What goes when someone has chosen to clear data on leaving. */
+    val LEAVING = CLEARING[0].flags or CLEARING[1].flags
 
     fun clear(flags: Long, done: () -> Unit = {}) {
         if (flags == 0L) return done()
