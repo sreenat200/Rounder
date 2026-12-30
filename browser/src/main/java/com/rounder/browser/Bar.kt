@@ -21,6 +21,51 @@ import android.widget.TextView
 import kotlin.math.abs
 import android.content.res.ColorStateList
 
+/** Swiped sideways it goes to the next tab, and swiped away from its edge it shows all of them. */
+@SuppressLint("ViewConstructor")
+open class SwipeArea(private val ui: MainActivity) : FrameLayout(ui) {
+    private var downX = 0f
+    private var downY = 0f
+    private var swiped = false
+    private val slop = ViewConfiguration.get(ui).scaledTouchSlop
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { downX = event.x; downY = event.y; swiped = false }
+            MotionEvent.ACTION_MOVE -> return abs(event.x - downX) > slop || downY - event.y > slop
+        }
+        return false
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) { downX = event.x; downY = event.y; swiped = false }
+        if (event.actionMasked == MotionEvent.ACTION_MOVE && !swiped) {
+            val dx = event.x - downX
+            val dy = event.y - downY
+            if (abs(dx) > dp(56) && abs(dx) > abs(dy)) {
+                swiped = true
+                Browser.tabs.neighbour(if (dx < 0) 1 else -1)?.let {
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    Browser.tabs.select(it)
+                }
+            } else if (abs(dy) > dp(36) && abs(dy) > abs(dx) && dy < 0 != Browser.prefs.barOnTop) {
+                swiped = true
+                ui.openTabs()
+            }
+            if (swiped || abs(dx) > slop || abs(dy) > slop) {
+                isPressed = false
+                cancelLongPress()
+                val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                super.onTouchEvent(cancel)
+                cancel.recycle()
+                return true
+            }
+        }
+        return if (swiped) true else super.onTouchEvent(event)
+    }
+}
+
 /** The whole of the browser's controls: back, the address, tabs and the menu. */
 @SuppressLint("ViewConstructor")
 class Bar(private val ui: MainActivity) : LinearLayout(ui) {
@@ -64,8 +109,7 @@ class Bar(private val ui: MainActivity) : LinearLayout(ui) {
     }
 
     /** The address, with the loading line along its foot. Swipe it sideways for the next tab, or up for all of them. */
-    @SuppressLint("ClickableViewAccessibility")
-    private inner class Capsule : FrameLayout(ui) {
+    private inner class Capsule : SwipeArea(ui) {
         private val lock = ImageView(ui).apply { setPadding(dp(13), dp(13), dp(7), dp(13)) }
         private val text = TextView(ui).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -80,10 +124,6 @@ class Bar(private val ui: MainActivity) : LinearLayout(ui) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private var progress = 0f
         private var target = -1
-        private var downX = 0f
-        private var downY = 0f
-        private var swiped = false
-        private val slop = ViewConfiguration.get(ui).scaledTouchSlop
 
         init {
             clipToOutline = true
@@ -146,41 +186,6 @@ class Bar(private val ui: MainActivity) : LinearLayout(ui) {
             paint.color = look.ink
             canvas.drawRect(0f, height - dp(2f), width * progress, height.toFloat(), paint)
             if (abs(end - progress) > 0.002f) postInvalidateOnAnimation()
-        }
-
-        override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { downX = event.x; downY = event.y; swiped = false }
-                MotionEvent.ACTION_MOVE -> return abs(event.x - downX) > slop || downY - event.y > slop
-            }
-            return false
-        }
-
-        override fun onTouchEvent(event: MotionEvent): Boolean {
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) { downX = event.x; downY = event.y; swiped = false }
-            if (event.actionMasked == MotionEvent.ACTION_MOVE && !swiped) {
-                val dx = event.x - downX
-                val dy = event.y - downY
-                if (abs(dx) > dp(56) && abs(dx) > abs(dy)) {
-                    swiped = true
-                    Browser.tabs.neighbour(if (dx < 0) 1 else -1)?.let {
-                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        Browser.tabs.select(it)
-                    }
-                } else if (abs(dy) > dp(36) && abs(dy) > abs(dx) && dy < 0 != Browser.prefs.barOnTop) {
-                    swiped = true
-                    ui.openTabs()
-                }
-                if (swiped || abs(dx) > slop || abs(dy) > slop) {
-                    isPressed = false
-                    cancelLongPress()
-                    val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
-                    super.onTouchEvent(cancel)
-                    cancel.recycle()
-                    return true
-                }
-            }
-            return if (swiped) true else super.onTouchEvent(event)
         }
     }
 

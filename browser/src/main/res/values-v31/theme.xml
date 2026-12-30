@@ -1,0 +1,22 @@
+<resources>
+    <style name="Theme.Browser" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/obsidian</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:colorAccent">#FFFFFF</item>
+        <item name="android:alertDialogTheme">@style/Theme.Browser.Dialog</item>
+        <!-- No logo while the app opens. -->
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+        <item name="android:windowSplashScreenBackground">@color/obsidian</item>
+    </style>
+    <style name="Theme.Browser.Light" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:colorAccent">#111114</item>
+        <item name="android:alertDialogTheme">@style/Theme.Browser.Light.Dialog</item>
+        <!-- No logo while the app opens. -->
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+        <item name="android:windowSplashScreenBackground">@android:color/white</item>
+    </style>
+</resources>

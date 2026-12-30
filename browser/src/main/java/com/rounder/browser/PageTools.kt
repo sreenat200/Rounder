@@ -79,6 +79,9 @@ class PageTools(private val tab: Tab) : WebExtension.MessageDelegate, WebExtensi
         val background = object : WebExtension.MessageDelegate {
             override fun onConnect(port: WebExtension.Port) {
                 settings = port
+                port.setDelegate(object : WebExtension.PortDelegate {
+                    override fun onPortMessage(message: Any, port: WebExtension.Port) { Shield.add((message as? JSONObject)?.optInt("stopped") ?: 0) }
+                })
                 sendAdSettings()
             }
         }

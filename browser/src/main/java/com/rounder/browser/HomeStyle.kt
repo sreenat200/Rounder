@@ -1,0 +1,101 @@
+package com.rounder.browser
+
+import android.content.Context
+import android.content.res.Resources
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.util.TypedValue
+import android.widget.TextView
+
+/** The start page's colours, one set for each of its styles. */
+class HomeStyle(
+    val back: Int, val surface: Int, val elevated: Int, val hover: Int, val border: Int, val strong: Int,
+    val ink: Int, val soft: Int, val faint: Int, val dock: Int, val accent: Int, private val glow: Glow, val isDark: Boolean = true,
+) {
+    /** A soft light behind everything. Sizes and places are parts of the screen. */
+    class Glow(val colour: Int, val width: Float, val height: Float, val y: Float, val end: Float)
+
+    val accentSoft = accent.alpha(if (accent == VIOLET) 0.16f else 0.14f)
+
+    fun backdrop(): Drawable = object : Drawable() {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        override fun onBoundsChange(bounds: android.graphics.Rect) {
+            if (bounds.isEmpty) return
+            paint.shader = RadialGradient(0f, 0f, 1f, intArrayOf(glow.colour, glow.colour and 0xFFFFFF), floatArrayOf(0f, glow.end), Shader.TileMode.CLAMP).apply {
+                setLocalMatrix(Matrix().apply {
+                    setScale(glow.width * bounds.width(), glow.height * bounds.height())
+                    postTranslate(bounds.exactCenterX(), glow.y * bounds.height())
+                })
+            }
+        }
+
+        override fun draw(canvas: Canvas) {
+            canvas.drawColor(back)
+            canvas.drawRect(bounds, paint)
+        }
+
+        override fun setAlpha(alpha: Int) = Unit
+        override fun setColorFilter(filter: ColorFilter?) = Unit
+        @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.OPAQUE
+    }
+
+    companion object {
+        private const val VIOLET = 0xFFA78BFA.toInt()
+        val STYLES = listOf("obsidian" to "Obsidian Dock", "swiss" to "Swiss Paper", "arc" to "Thumb Arc", "zen" to "Pure Zen")
+        val ACCENTS = listOf("#E5E7EB" to "Monochrome Ice", "#6EE7B7" to "Mint Sage", "#60A5FA" to "Soft Cobalt", "#FBBF24" to "Warm Amber", "#F472B6" to "Rose Quartz")
+
+        private fun white(part: Float) = (-1).alpha(part)
+
+        fun of(prefs: Prefs, isPrivate: Boolean): HomeStyle {
+            val accent = runCatching { android.graphics.Color.parseColor(prefs.accent) }.getOrDefault(0xFFE5E7EB.toInt())
+            val paper = !Look.now.isDark
+            return when {
+                isPrivate && paper -> HomeStyle(0xFFEFEBF5.toInt(), 0xFFE5DFEE.toInt(), 0xFFFAF8FC.toInt(), 0xFFDAD2E8.toInt(), 0x295B21B6, 0x475B21B6, 0xFF1B1526.toInt(), 0xA81B1526.toInt(), 0x701B1526, 0xFFEFEBF5.toInt(), VIOLET, Glow(VIOLET.alpha(0.2f), 0.75f, 0.44f, 0f, 0.75f), false)
+                isPrivate -> HomeStyle(0xFF0E0B14.toInt(), VIOLET.alpha(0.06f), 0xFF171222.toInt(), white(0.085f), VIOLET.alpha(0.14f), VIOLET.alpha(0.24f), 0xFFF5F3FF.toInt(), 0xFFF5F3FF.toInt().alpha(0.64f), 0xFFF5F3FF.toInt().alpha(0.38f), 0xC2161922.toInt(), VIOLET, Glow(VIOLET.alpha(0.2f), 0.75f, 0.44f, 0f, 0.75f))
+                paper -> HomeStyle(0xFFF5F3EE.toInt(), 0xFFEDEAE2.toInt(), -1, 0xFFE5E1D8.toInt(), 0x1F141413, 0x3D141413, 0xFF141413.toInt(), 0xA3141413.toInt(), 0x70141413, 0xFFF5F3EE.toInt(), if (accent == 0xFFE5E7EB.toInt()) 0xFF141413.toInt() else accent, Glow(0x0A141413, 0.8f, 0.45f, -0.05f, 0.7f), false)
+                prefs.homeStyle == "arc" -> 0xFFF0F5F6.toInt().let { HomeStyle(0xFF0A1114.toInt(), white(0.045f), 0xFF121D22.toInt(), white(0.09f), white(0.08f), white(0.15f), it, it.alpha(0.6f), it.alpha(0.36f), 0xCC0E171B.toInt(), accent, Glow(accent.alpha(0.14f), 0.75f, 0.48f, 0.62f, 0.72f)) }
+                prefs.homeStyle == "zen" -> 0xFFFAFAFA.toInt().let { HomeStyle(0xFF000000.toInt(), white(0.03f), 0xFF0D0D0F.toInt(), white(0.07f), white(0.08f), white(0.16f), it, it.alpha(0.56f), it.alpha(0.34f), 0xE0000000.toInt(), accent, Glow(accent.alpha(0.07f), 0.5f, 0.35f, 0.42f, 0.7f)) }
+                else -> 0xFFF5F7FA.toInt().let { HomeStyle(0xFF0C0E12.toInt(), white(0.04f), 0xFF161922.toInt(), white(0.085f), white(0.08f), white(0.14f), it, it.alpha(0.62f), it.alpha(0.38f), 0xC2161922.toInt(), accent, Glow(accent.alpha(0.14f), 0.75f, 0.42f, -0.04f, 0.75f)) }
+            }
+        }
+    }
+}
+
+fun Int.alpha(part: Float) = this and 0xFFFFFF or (Math.round(part * 255) shl 24)
+
+/** The start page's three typefaces. */
+object Fonts {
+    private val loaded = HashMap<Int, Typeface>()
+    private fun get(context: Context, id: Int): Typeface = loaded.getOrPut(id) {
+        try { context.resources.getFont(id) } catch (_: Resources.NotFoundException) { Typeface.DEFAULT }
+    }
+
+    fun sans(context: Context) = get(context, R.font.inter)
+    fun mono(context: Context) = get(context, R.font.jetbrains_mono)
+    fun serif(context: Context) = get(context, R.font.instrument_serif)
+}
+
+/** Text on the start page: [weight] as on the web, one line. */
+fun Context.homeText(text: CharSequence, size: Float, colour: Int, weight: Int = 400, font: Typeface = Fonts.sans(this)) = TextView(this).apply {
+    this.text = text
+    homeStyle(size, colour, weight, font)
+}
+
+fun TextView.homeStyle(size: Float, colour: Int, weight: Int, font: Typeface) {
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
+    setTextColor(colour)
+    typeface = font
+    if (weight != 400) fontVariationSettings = "'wght' $weight"
+    letterSpacing = -0.02f
+    includeFontPadding = false
+    maxLines = 1
+    ellipsize = android.text.TextUtils.TruncateAt.END
+}

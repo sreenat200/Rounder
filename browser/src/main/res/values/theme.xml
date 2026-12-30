@@ -1,10 +1,11 @@
 <resources>
-    <color name="icon_background">#070709</color>
+    <color name="icon_background">#0C0E12</color>
+    <color name="obsidian">#0C0E12</color>
     <string name="app_name">Rounder Browser</string>
     <string name="new_tab">New tab</string>
     <string name="new_private_tab">New private tab</string>
     <style name="Theme.Browser" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowBackground">@color/obsidian</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:colorAccent">#FFFFFF</item>

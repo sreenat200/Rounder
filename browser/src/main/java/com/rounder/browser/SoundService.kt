@@ -85,7 +85,7 @@ class SoundService : Service() {
             button(R.drawable.ic_next, "Next", NEXT).takeIf { tab?.can(Feature.NEXT_TRACK) == true },
         )
         return Notification.Builder(this, Channel.SOUND.make(this)).setSmallIcon(R.drawable.ic_volume)
-            .setContentTitle(tab?.let(::title) ?: getString(R.string.app_name)).setContentText(tab?.let(::about))
+            .setContentTitle(tab?.let(::title) ?: "Playing").setContentText(tab?.let(::about))
             .setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(tab?.isPlaying == true).setContentIntent(openApp(this, "sound"))
             .apply { buttons.forEach(::addAction) }
             .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(*buttons.indices.toList().toIntArray()))

@@ -21,7 +21,12 @@ class Prefs(context: Context) {
     var askDownload by flag("askDownload", true)
 
     // Appearance
-    var theme by text("theme", "system") // system, light, dark
+    var theme by text("theme", "dark") // system, light, dark
+    var homeStyle by text("homeStyle", "obsidian") // obsidian, swiss, arc, zen
+    var accent by text("accent", "#E5E7EB")
+    var homeRecent by flag("homeRecent", true)
+    var homeShortcuts by flag("homeShortcuts", true)
+    var homeSpace by text("homeSpace", "Personal")
     var barOnTop by flag("barOnTop", false)
     var hideBar by flag("hideBar", true)
     var textSize by number("textSize", 100)

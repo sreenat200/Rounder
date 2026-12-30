@@ -4,6 +4,7 @@
 let blocking = false;
 let allowed = new Set(); // sites where ads were turned back on
 let blocklist = null;
+let stopped = 0; // since the app was last told
 const blockedCount = new Map(); // tab id -> requests stopped on its current page
 
 const hostOf = (url) => {
@@ -39,6 +40,7 @@ browser.webRequest.onBeforeRequest.addListener((request) => {
   // A site's own files are never blocked, so opening a listed site on purpose still works.
   if (inSet(allowed, top) || host === top || host.endsWith("." + top) || !inSet(blocklist, host)) return {};
   blockedCount.set(request.tabId, (blockedCount.get(request.tabId) || 0) + 1);
+  if (!stopped++) setTimeout(() => { app.postMessage({ stopped }); stopped = 0; }, 1000);
   return { cancel: true };
 }, { urls: ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"] }, ["blocking"]);
 

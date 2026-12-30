@@ -74,7 +74,18 @@ class ScreensTest {
         ui.closeAllScreens()
         Browser.prefs.theme = "light"
         open(); shot("home-light")
-        Browser.tabs.open(null, true); shot("home-private")
+        Browser.tabs.open(null, true); shot("home-private-light")
+        Browser.prefs.theme = "dark"
+        open(); shot("home-private")
+        Browser.tabs.open(null, false)
+        for (style in listOf("swiss", "arc", "zen")) { Browser.prefs.homeStyle = style; open(); shot("home-$style") }
+        Browser.prefs.homeStyle = "obsidian"
+        open()
+        fun find(name: String, view: View = ui.window.decorView): View? = if (view.contentDescription == name) view else (view as? android.view.ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { find(name, group.getChildAt(it)) } }
+        (find("Edit") ?: ui.window.decorView.let { root -> ArrayList<View>().also { root.findViewsWithText(it, "Edit", View.FIND_VIEWS_WITH_TEXT) }.first() }).performClick(); shot("home-edit")
+        find("Remove Wikipedia")!!.performClick(); shot("home-removed")
+        find("Add a shortcut")!!.performClick(); shot("home-add"); ui.closeAllScreens()
+        find("Work")!!.performClick(); shot("home-work")
         Browser.prefs.barOnTop = true
         Browser.tabs.open(null, false)
         open(); shot("home-top")

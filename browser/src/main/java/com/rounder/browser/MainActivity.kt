@@ -149,7 +149,9 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         lock.onLeave()
+        home.stopListening()
         tabs.save()
+        Shield.save()
         if (!isChangingConfigurations) {
             for (tab in shown) tab?.session?.setActive(false)
             if (SyncFile.isOn) SyncFile.sync()
@@ -178,7 +180,7 @@ class MainActivity : ComponentActivity() {
         val was = Look.now
         Look.choose(this, Browser.prefs)
         if (Look.now !== was) return restyle()
-        home.show(current)
+        showHome()
         arrange()
     }
 
@@ -206,7 +208,7 @@ class MainActivity : ComponentActivity() {
         }
         for (i in 0..1) show(i, order[i])
         home.visibility = if (first?.url.isNullOrEmpty()) View.VISIBLE else View.GONE
-        if (home.visibility == View.VISIBLE) home.show(first)
+        showHome()
         // Private pages stay out of screenshots and the list of recent apps.
         if (first?.isPrivate == true || second?.isPrivate == true) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -271,7 +273,10 @@ class MainActivity : ComponentActivity() {
         if (tab === current && tab.url.isNotEmpty() && home.visibility == View.VISIBLE) onTabChosen()
     }
 
-    fun onTabsChanged() = updateBar()
+    fun onTabsChanged() {
+        updateBar()
+        if (overlays.isEmpty()) showHome()
+    }
 
     private var barUpdate = false
     private fun updateBar() {
@@ -281,14 +286,31 @@ class MainActivity : ComponentActivity() {
         root.post {
             barUpdate = false
             val look = Look.of(current)
-            root.setBackgroundColor(look.back)
             panes.setBackgroundColor(look.back)
+            paintBehind()
             bar.show(current)
-            WindowInsetsControllerCompat(window, root).run {
-                isAppearanceLightStatusBars = !look.isDark
-                isAppearanceLightNavigationBars = !look.isDark
-            }
         }
+    }
+
+    private val onHome get() = home.visibility == View.VISIBLE
+
+    /** The start page's own light reaches under the clock and the gesture line; everything else is flat. */
+    private fun paintBehind() {
+        val look = Look.of(current)
+        val homeInSight = onHome && overlays.all { it is Sheet }
+        if (homeInSight) { if (root.background !== home.backdrop) root.background = home.backdrop } else root.setBackgroundColor(look.back)
+        panes.visibility = if (onHome) View.INVISIBLE else View.VISIBLE
+        val dark = if (homeInSight) home.isDark else look.isDark
+        WindowInsetsControllerCompat(window, root).run {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
+
+    private fun showHome() {
+        if (!onHome) return
+        home.show(current)
+        paintBehind()
     }
 
     // The bar, which steps aside while reading
@@ -300,7 +322,8 @@ class MainActivity : ComponentActivity() {
     private var travelled = 0
     private val barHeight get() = dp(56) + if (Browser.prefs.barOnTop) 0 else bottomInset
     private val hidesSystemBars get() = fullscreen || pageFullscreen != null
-    private val barGone get() = hidesSystemBars || keyboard && overlays.isEmpty() || find.isOpen
+    // The start page brings its own controls.
+    private val barGone get() = onHome || hidesSystemBars || keyboard && overlays.isEmpty() || find.isOpen
     private val barFloats get() = Browser.prefs.hideBar && tabs.beside == null && current?.url?.isNotEmpty() == true
 
     /** Puts everything in its place after anything that changes the room there is. */
@@ -314,7 +337,7 @@ class MainActivity : ComponentActivity() {
         val floats = barFloats && room > 0
         stage.layoutParams = (stage.layoutParams as FrameLayout.LayoutParams).apply {
             topMargin = if (onTop && !floats) room else 0
-            bottomMargin = if (find.isOpen) dp(60) + bottomInset else if (!onTop && !floats) room else if (onTop && !hidesSystemBars && !floats) bottomInset else 0
+            bottomMargin = if (find.isOpen) dp(60) + bottomInset else if (!onTop && !floats) room else if (onTop && !hidesSystemBars && !floats && !onHome) bottomInset else 0
         }
         val wide = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         panes.orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
@@ -325,7 +348,8 @@ class MainActivity : ComponentActivity() {
             frame.foreground = if (inUse) rounded(0, 0f, dp(2), Look.of(current).ink) else null
             view.setDynamicToolbarMaxHeight(if (floats) room else 0)
         }
-        foot.setPadding(0, 0, 0, if (onTop || barGone) bottomInset + dp(8) else barHeight + dp(4))
+        home.setPadding(0, 0, 0, if (hidesSystemBars) 0 else bottomInset)
+        foot.setPadding(0, 0, 0, if (onHome && !onTop) bottomInset + dp(72) else if (onTop || barGone) bottomInset + dp(8) else barHeight + dp(4))
         slideTo(if (floats && !barShown) room.toFloat() else 0f, now = true)
     }
 
@@ -459,9 +483,11 @@ class MainActivity : ComponentActivity() {
     // Things on top
 
     fun open(overlay: Overlay) {
+        if (overlay is Sheet) endMessage.run() // it would lie over the buttons
         root.addView(overlay, root.indexOfChild(foot), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         overlays += overlay
         overlay.enter()
+        paintBehind()
         views.forEach { it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS }
     }
 
@@ -470,7 +496,7 @@ class MainActivity : ComponentActivity() {
         overlay.leave { root.removeView(overlay) }
         if (overlays.isEmpty()) views.forEach { it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO }
         (overlays.lastOrNull() as? Screen)?.refresh()
-        if (overlays.isEmpty() && home.visibility == View.VISIBLE) home.show(current)
+        if (overlays.isEmpty()) showHome() else paintBehind()
         arrange()
     }
 
@@ -484,7 +510,7 @@ class MainActivity : ComponentActivity() {
     /** Draws every open screen, and the start page behind them, again. */
     fun refreshAll() {
         overlays.forEach { (it as? Screen)?.refresh() }
-        if (home.visibility == View.VISIBLE) home.show(current)
+        showHome()
     }
 
     fun onDownloadsChanged() = refreshAll()
@@ -613,7 +639,7 @@ class MainActivity : ComponentActivity() {
     fun checkOwner(done: (Boolean) -> Unit) {
         val guard = getSystemService(KeyguardManager::class.java)
         @Suppress("DEPRECATION") // the replacement needs Android 11
-        val check = if (guard.isDeviceSecure) guard.createConfirmDeviceCredentialIntent(getString(R.string.app_name), null) else null
+        val check = if (guard.isDeviceSecure) guard.createConfirmDeviceCredentialIntent("Confirm it's you", null) else null
         if (check == null) done(true) else { lock.isAsking = true; forResult(check) { lock.isAsking = false; done(it != null) } }
     }
 

@@ -194,7 +194,7 @@ class TabEvents(private val tab: Tab) :
     // Trackers
 
     override fun onContentBlocked(session: GeckoSession, event: ContentBlocking.BlockEvent) {
-        if (event.antiTrackingCategory != 0) tab.trackersBlocked++
+        if (event.antiTrackingCategory != 0) { tab.trackersBlocked++; Shield.add() }
     }
 
     // Sound

@@ -53,7 +53,7 @@ private fun MainActivity.allSettings(): List<Setting> = Settings(this).apply {
     flag("Search suggestions", "Sends what you type to DuckDuckGo, without cookies. Never from private tabs", prefs::suggestions)
     link("Home page", { prefs.home.ifEmpty { "Start page" } }, "start homepage") {
         sheet("Home page") { close ->
-            row("Start page", "Your bookmarks and recent pages", chosen = prefs.home.isEmpty()) { prefs.home = ""; close() }
+            row("Start page", "Your shortcuts and recent pages", chosen = prefs.home.isEmpty()) { prefs.home = ""; close() }
             row("A website", prefs.home.ifEmpty { null }, chosen = prefs.home.isNotEmpty()) {
                 close()
                 askText("Home page", "Address", prefs.home.ifEmpty { "https://" }, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI) { originOf(it) ?: return@askText say("That address isn't complete"); prefs.home = addressFor(it, SEARCH_ENGINES.first()); refreshAll() }
@@ -66,6 +66,10 @@ private fun MainActivity.allSettings(): List<Setting> = Settings(this).apply {
     link("Default browser", { "Open links from other apps here" }, "default") { askToBeDefault() }
 
     section = "Appearance"
+    pick("Home screen", HomeStyle.STYLES, prefs::homeStyle, "start page style design", mapOf("obsidian" to "Recent cards, shortcuts and a dock", "swiss" to "Cream paper with a greeting. Always light", "arc" to "Pins above a ringed search", "zen" to "Black, with only the last page and the search")) { restyle("Appearance") }
+    pick("Accent colour", HomeStyle.ACCENTS, prefs::accent, "home screen")
+    flag("Recent pages on the home screen", null, prefs::homeRecent, "start page continue") { refreshAll() }
+    flag("Shortcuts on the home screen", null, prefs::homeShortcuts, "start page tiles") { refreshAll() }
     pick("Theme", listOf("system" to "Same as the phone", "light" to "Light", "dark" to "Dark"), prefs::theme, "dark mode light night") { restyle("Appearance") }
     flag("Dark pages", "Darkens websites that are only light", prefs::darkPages, "dark mode night") { Browser.tabs.all.forEach { it.tools.setUp() } }
     pick("Address bar", listOf(false to "At the bottom", true to "At the top"), prefs::barOnTop, "toolbar position") { restyle("Appearance") }
@@ -233,9 +237,9 @@ private const val REPO = "sreenat200/Rounder"
 
 fun MainActivity.openAbout() {
     screen("About") {
-        note("Rounder Browser ${BuildConfig.VERSION_NAME}, on Firefox's engine ${org.mozilla.geckoview.BuildConfig.MOZ_APP_VERSION}.\nAndroid ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}.")
+        note("Version ${BuildConfig.VERSION_NAME}, on Firefox's engine ${org.mozilla.geckoview.BuildConfig.MOZ_APP_VERSION}.\nAndroid ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}.")
         button("Check for updates") { checkForUpdates() }
-        note("The browser collects nothing about you and has no server of its own. It connects to the sites you open, to Mozilla and Google for lists of dangerous sites, to Mozilla for extensions and translation, and to DuckDuckGo for search suggestions if they are on.")
+        note("The browser collects nothing about you and has no server of its own. It connects to the sites you open, to Mozilla and Google for lists of dangerous sites, to Mozilla for extensions and translation, and to DuckDuckGo for search suggestions if they are on. What you say while holding the microphone goes to your phone's own speech service, which is often Google's.")
         section("Made with")
         for ((name, about, url) in LICENCES) row(name, about) { closeAllScreens(); Browser.tabs.open(url) }
         note("Not made by or connected with Mozilla.")
@@ -247,6 +251,7 @@ private val LICENCES = listOf(
     Triple("Readability", "The reader. Apache License 2.0", "https://github.com/mozilla/readability"),
     Triple("Eruda", "Developer tools. MIT License", "https://github.com/liriliri/eruda"),
     Triple("StevenBlack hosts", "The ad list. MIT License", "https://github.com/StevenBlack/hosts"),
+    Triple("Inter, JetBrains Mono and Instrument Serif", "The home screen's typefaces. SIL Open Font License 1.1", "https://openfontlicense.org/"),
     Triple("Lucide", "The icons. ISC License", "https://lucide.dev/license"),
 )
 

@@ -1,90 +1,669 @@
 package com.rounder.browser
 
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
+import android.animation.StateListAnimator
 import android.annotation.SuppressLint
+import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.drawable.Drawable
+import android.text.InputType
+import android.text.TextUtils
+import android.text.format.DateFormat
+import android.text.format.DateUtils
 import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextClock
+import android.widget.TextView
+import java.time.LocalTime
 
-/** The start page. Everything sits low, next to the address and the thumb. */
+/** The start page, with its own row of controls at its foot. It comes in four styles. */
 @SuppressLint("ViewConstructor")
-class Home(private val ui: MainActivity) : FrameLayout(ui) {
+class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
+    private val prefs get() = Browser.prefs
+    private var tab: Tab? = null
+    private var style = HomeStyle.of(prefs, false)
+    private var editing = false
+    private var words: TextView? = null
+    private var hint = ""
+    private var mic: Mic? = null
+    private var dictation: Dictation? = null
+    private var cards: HorizontalScrollView? = null
+
+    val isDark get() = style.isDark
+    var backdrop: Drawable = style.backdrop()
+        private set
+
+    private val isPrivate get() = tab?.isPrivate == true
+    private val space get() = prefs.homeSpace.takeIf { it in Shortcuts.SPACES } ?: Shortcuts.SPACES[0]
 
     fun show(tab: Tab?) {
+        if (mic?.level != null) return // someone is speaking; what changed shows up afterwards
+        if (tab !== this.tab) editing = false
+        val scrolled = cards?.scrollX ?: 0
+        this.tab = tab
+        style = HomeStyle.of(prefs, isPrivate)
+        backdrop = style.backdrop()
         removeAllViews()
-        val look = Look.of(tab)
-        setBackgroundColor(look.back)
-        val content = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL }
+        cards = null
+        val column = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL }
+        val middle = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL }
+        val foot = when (prefs.homeStyle) {
+            "swiss" -> swiss(column, middle)
+            "arc" -> arc(column, middle)
+            "zen" -> zen(column, middle)
+            else -> obsidian(column, middle)
+        }
         val scroll = ScrollView(ui).apply {
             isVerticalScrollBarEnabled = false
             isFillViewport = true
-            addView(FrameLayout(ui).apply {
-                addView(content, LayoutParams(minOf(resources.displayMetrics.widthPixels, dp(600)), WRAP_CONTENT, (if (Browser.prefs.barOnTop) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL))
+            addView(FrameLayout(ui).apply { addView(middle, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM)) })
+        }
+        column.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        column.addView(foot, if (prefs.barOnTop) 0 else column.childCount, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(column, LayoutParams(minOf(resources.displayMetrics.widthPixels, dp(600)), MATCH_PARENT, Gravity.CENTER_HORIZONTAL))
+        cards?.let { row -> if (scrolled > 0) row.post { row.scrollX = scrolled } }
+    }
+
+    fun stopListening() = dictation?.stop()
+
+    // The four styles. Each fills the top and the middle, and returns its foot.
+
+    private fun obsidian(column: LinearLayout, middle: LinearLayout): View {
+        column.addView(row(18, 12, 8).apply {
+            addView(shield(Shield.blocked.let { if (it == 1) "1 tracker" else "$it trackers" }))
+            addView(android.widget.Space(ui), LinearLayout.LayoutParams(0, 1, 1f))
+            addView(clock(10f, "EEE, d MMM"))
+        })
+        sessionPill(column, 4)
+        middle.setPadding(0, dp(24), 0, 0)
+        val recent = recent()
+        if (recent.isNotEmpty()) {
+            middle.addView(row(20, 0, 8).apply {
+                addView(text("Continue", 11f, style.soft, 500), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(mono("${recent.size} active", 10f, style.faint))
+            })
+            cards = HorizontalScrollView(ui).apply {
+                isHorizontalScrollBarEnabled = false
+                clipToPadding = false
+                setPadding(dp(18), dp(2), dp(18), dp(6))
+                addView(LinearLayout(ui).apply {
+                    val width = ((minOf(resources.displayMetrics.widthPixels, dp(600)) - dp(36)) * 0.82f).toInt()
+                    for ((i, visit) in recent.withIndex()) addView(card(visit), LinearLayout.LayoutParams(width, WRAP_CONTENT).apply { if (i > 0) marginStart = dp(10) })
+                    post { cards?.let { snap(it, width + dp(10)) } }
+                })
+            }
+            middle.addView(cards, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(18) })
+        }
+        if (prefs.homeShortcuts) {
+            middle.addView(row(18, 0, 10).apply {
+                addView(spaces())
+                addView(android.widget.Space(ui), LinearLayout.LayoutParams(0, 1, 1f))
+                addView(text(if (editing) "Done" else "Edit", 11f, style.faint).apply {
+                    setPadding(dp(14), dp(7), dp(6), dp(7))
+                    touchable(this) { editing = !editing; show(tab) }
+                })
+            })
+            middle.addView(Bento(ui, dp(9)).apply {
+                setPadding(dp(18), 0, dp(18), 0)
+                val tiles = Shortcuts.of(space)
+                for ((i, one) in tiles.withIndex()) addView(tile(one, i, wide = i == 0), ViewGroup.LayoutParams(if (i == 0) 2 else 1, WRAP_CONTENT))
+                addView(plus(), ViewGroup.LayoutParams(1, WRAP_CONTENT))
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(14) })
+        }
+        return row(14, 10, 10).apply {
+            addView(circle(48, tabCount()))
+            addView(searchField("Search or go…", 13.5f, icon = 15).apply {
+                background = rounded(style.dock, dp(24f), dp(1), style.strong)
+                setPadding(dp(14), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8); marginEnd = dp(8) })
+            addView(circle(48, dots()))
+        }
+    }
+
+    private fun swiss(column: LinearLayout, middle: LinearLayout): View {
+        column.addView(row(18, 12, 12).apply {
+            addView(mono(Shield.blocked.let { if (it == 1) "1 TRACKER" else "$it TRACKERS" }, 10.5f, style.ink, 600).apply { touchable(this) { ui.openSettings("Privacy") } }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(clock(10.5f, "d MMM · HH:mm", "d MMM · h:mm").apply { isAllCaps = true })
+        })
+        column.addView(rule())
+        sessionPill(column, 8)
+        middle.setPadding(0, dp(24), 0, 0)
+        middle.addView(mono("INDEX · " + if (Browser.profile.isGuest) "GUEST" else if (isPrivate) "PRIVATE" else "STANDARD", 10f, style.faint).apply { setPadding(dp(18), 0, dp(18), dp(6)) })
+        val hour = LocalTime.now().hour
+        middle.addView(ui.homeText(if (hour in 5..11) "Good morning." else if (hour in 12..16) "Good afternoon." else "Good evening.", 38f, style.ink, font = Fonts.serif(ui)).apply {
+            setPadding(dp(18), 0, dp(18), dp(22))
+            isAccessibilityHeading = true
+        })
+        val recent = recent()
+        recent.firstOrNull()?.let { visit ->
+            middle.addView(rule())
+            middle.addView(LinearLayout(ui).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(18), dp(14), dp(18), dp(14))
+                addView(row(0, 0, 6).apply {
+                    addView(mono("RESUME · 01 / 0${recent.size}", 9.5f, style.faint).apply { letterSpacing = 0.08f }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                    if (!isPrivate) addView(mono(time(visit), 10f, style.faint))
+                })
+                addView(text(titleOf(visit), 15f, style.ink, 600))
+                addView(mono(if (isPrivate) "private://hidden" else siteOf(visit.url) + " →", 11f, style.soft).apply { setPadding(0, dp(3), 0, 0) })
+                opens(this, visit)
             })
         }
-        addView(scroll, MATCH_PARENT, MATCH_PARENT)
-        when {
-            Browser.profile.isGuest -> explain(content, look, R.drawable.ic_user, "Guest", "Nothing you do here is kept, and your own bookmarks and passwords are out of sight. Leaving guest mode clears everything.")
-            tab?.isPrivate == true -> explain(content, look, R.drawable.ic_mask, "Private tab", "The pages you open here aren't added to your history, and cookies are forgotten when you close your private tabs. Your internet provider and the websites can still see your visit.")
-            else -> ordinary(content, look)
+        if (prefs.homeShortcuts) {
+            middle.addView(rule())
+            middle.addView(LinearLayout(ui).apply {
+                val tiles = Shortcuts.of(space).take(4)
+                for (i in 0 until 4) {
+                    if (i > 0) addView(View(ui).apply { setBackgroundColor(style.border) }, dp(1), MATCH_PARENT)
+                    val one = tiles.getOrNull(i)
+                    addView(LinearLayout(ui).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        minimumHeight = dp(94)
+                        if (one == null && i > tiles.size) return@apply
+                        addView(mono(one?.name?.take(1)?.uppercase() ?: "+", 15f, style.ink, 600).apply { gravity = Gravity.CENTER })
+                        addView(mono(one?.name ?: "Add", 9.5f, style.soft).apply { gravity = Gravity.CENTER; maxWidth = dp(72); setPadding(0, dp(7), 0, 0) })
+                        touchable(this, one?.name ?: "Add a shortcut") { if (one == null) add() else open(one.url) }
+                        if (one != null) setOnLongClickListener { tileMenu(one); true }
+                    }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                }
+            })
+            middle.addView(rule())
+        } else middle.addView(rule())
+        return row(16, 12, 12).apply {
+            addView(mono(">", 14f, style.ink, 700))
+            addView(searchField("Search or enter URL", 12.5f, mono = true).apply { setPadding(dp(8), 0, 0, 0) }, LinearLayout.LayoutParams(0, dp(40), 1f))
+            addView(bracketed())
+            addView(plain(dots(), "Menu") { ui.openMenu() }, dp(40), dp(40))
         }
-        content.setPadding(0, dp(24), 0, dp(20))
     }
 
-    private fun explain(content: LinearLayout, look: Look, icon: Int, title: String, about: String) {
-        content.setPadding(0, 0, 0, 0)
-        content.addView(LinearLayout(ui).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(28), 0, dp(28), 0)
-            addView(ui.iconView(icon, look.ink), dp(36), dp(36))
-            addView(ui.label(title, 30f, look.ink, bold = true).apply { setPadding(0, dp(18), 0, dp(8)); isAccessibilityHeading = true })
-            addView(ui.label(about, 16f, look.soft).apply { setLineSpacing(0f, 1.2f) })
+    private fun arc(column: LinearLayout, middle: LinearLayout): View {
+        column.addView(row(18, 12, 8).apply {
+            addView(shield("${Shield.blocked}"))
+            addView(android.widget.Space(ui), LinearLayout.LayoutParams(0, 1, 1f))
+            addView(clock(10f, "d MMM").apply { isAllCaps = true })
         })
+        sessionPill(column, 4)
+        middle.gravity = Gravity.CENTER_HORIZONTAL
+        middle.setPadding(dp(20), dp(24), dp(20), dp(24))
+        if (prefs.homeShortcuts) middle.addView(Bento(ui, dp(10)).apply {
+            val tiles = Shortcuts.of(space).take(6)
+            for (one in tiles) addView(pin(one.name, glyph(one)) { open(one.url) }.apply { setOnLongClickListener { tileMenu(one); true } }, ViewGroup.LayoutParams(1, dp(54)))
+            if (tiles.isEmpty()) addView(pin("Add", glyph(R.drawable.home_add, 16)) { add() }, ViewGroup.LayoutParams(1, dp(54)))
+        }, LinearLayout.LayoutParams(dp(252), WRAP_CONTENT).apply { bottomMargin = dp(18) })
+        middle.addView(searchField("Search or enter URL", 14f, icon = 16, ink = style.ink, centred = true).apply {
+            // A line, a soft ring outside it, and the field itself.
+            background = Ring(style.elevated, style.strong, style.accentSoft, dp(6f), dp(1f))
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+        }, LinearLayout.LayoutParams(dp(302), dp(66)))
+        return row(20, 4, 8).apply {
+            addView(circle(40, tabCount(), style.surface, style.border))
+            addView(FrameLayout(ui).apply { addView(View(ui).apply { background = rounded(style.strong, dp(2f)) }, LayoutParams(dp(32), dp(3), Gravity.CENTER)) }, LinearLayout.LayoutParams(0, dp(40), 1f))
+            addView(circle(40, dots(), style.surface, style.border))
+        }
     }
 
-    private fun ordinary(content: LinearLayout, look: Look) {
-        val store = Browser.store
-        val bookmarks = store.bookmarks().sortedByDescending { it.changed }.take(8)
-        val recent = store.history(limit = 30).distinctBy { hostOf(it.url) }.filter { visit -> bookmarks.none { it.url == visit.url } }.take(4)
-        content.addView(ImageView(ui).apply {
-            setImageResource(R.drawable.ic_mark)
-            imageTintList = android.content.res.ColorStateList.valueOf(look.ink)
-            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams(dp(116), dp(116)).apply { marginStart = dp(-10); topMargin = dp(8); bottomMargin = dp(if (recent.isEmpty()) 0 else 12) })
-
-        val body = Body(ui, look)
-        if (recent.isNotEmpty()) {
-            body.section("Recent")
-            for (visit in recent) body.row(visit.title.ifBlank { siteOf(visit.url) }, siteOf(visit.url), site = visit.url, onHold = { ui.pageMenu(visit.url, visit.title) }) { Browser.tabs.current?.load(visit.url) }
+    private fun zen(column: LinearLayout, middle: LinearLayout): View {
+        sessionPill(column, 8)
+        middle.setPadding(dp(22), dp(24), dp(22), dp(18))
+        recent().firstOrNull()?.let { visit ->
+            middle.addView(row(0, 6, 6).apply {
+                addView(badge(visit), dp(26), dp(26))
+                addView(LinearLayout(ui).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), 0, 0, 0)
+                    addView(text(titleOf(visit), 13.5f, style.ink, 500))
+                    addView(mono(if (isPrivate) "private" else siteOf(visit.url), 10.5f, style.faint).apply { setPadding(0, dp(3), 0, 0) })
+                }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                opens(this, visit)
+            })
         }
-        if (bookmarks.isNotEmpty()) {
-            body.section("Bookmarks")
-            for (line in bookmarks.chunked(4)) {
-                val row = LinearLayout(ui).apply { setPadding(dp(12), 0, dp(12), 0) }
-                for (i in 0 until 4) row.addView(line.getOrNull(i)?.let { shortcut(it, look) } ?: android.widget.Space(ui), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-                body.addView(row)
+        return LinearLayout(ui).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), 0, dp(22), dp(24))
+            addView(row(0, 0, 0).apply {
+                addView(searchField("Search or enter URL", 14f), LinearLayout.LayoutParams(0, dp(44), 1f))
+                addView(bracketed())
+                addView(plain(dots(), "Menu") { ui.openMenu() }.apply { translationX = dp(9f) }, dp(40), dp(44))
+            })
+            addView(View(ui).apply { setBackgroundColor(style.strong) }, MATCH_PARENT, dp(1))
+        }
+    }
+
+    // Pieces
+
+    private fun text(words: CharSequence, size: Float, colour: Int, weight: Int = 400) = ui.homeText(words, size, colour, weight)
+    private fun mono(words: CharSequence, size: Float, colour: Int, weight: Int = 400) = ui.homeText(words, size, colour, weight, Fonts.mono(ui))
+
+    private fun row(side: Int, above: Int, below: Int) = LinearLayout(ui).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(side), dp(above), dp(side), dp(below))
+    }
+
+    private fun rule() = View(ui).apply { setBackgroundColor(style.border); layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(1)) }
+
+    private fun glyph(icon: Int, size: Int, colour: Int = style.ink) = ui.iconView(icon, colour).apply { layoutParams = LayoutParams(dp(size), dp(size), Gravity.CENTER) }
+
+    /** The drawing for a shortcut: its own, or the website's icon, or a globe. */
+    private fun glyph(one: Shortcut): View {
+        val icon = when (one.icon) {
+            "map" -> R.drawable.home_map
+            "book" -> R.drawable.home_book
+            "mail" -> R.drawable.home_mail
+            "code" -> R.drawable.home_code
+            "bolt" -> R.drawable.home_bolt
+            "globe" -> R.drawable.home_globe
+            else -> 0
+        }
+        val own = if (icon == 0) Icons.saved(hostOf(one.url)) else null
+        if (own == null) return glyph(if (icon == 0) R.drawable.home_globe else icon, 16)
+        return ImageView(ui).apply { setImageBitmap(own); layoutParams = LayoutParams(dp(18), dp(18), Gravity.CENTER) }
+    }
+
+    private fun clock(size: Float, pattern: String, pattern12: String = pattern) = TextClock(ui).apply {
+        homeStyle(size, style.faint, 400, Fonts.mono(ui))
+        format24Hour = pattern
+        format12Hour = pattern12
+    }
+
+    private fun shield(words: String) = row(11, 5, 5).apply {
+        background = rounded(style.accentSoft, dp(99f), dp(1), style.border)
+        minimumHeight = dp(25)
+        addView(View(ui).apply { background = rounded(style.accent, dp(3f)) }, dp(6), dp(6))
+        addView(mono(words, 10f, style.ink).apply { setPadding(dp(6), 0, 0, 0) })
+        val count = Shield.blocked
+        touchable(this, if (count == 1) "1 tracker blocked today" else "$count trackers blocked today") { ui.openSettings("Privacy") }
+    }
+
+    /** Says that nothing here is kept, and explains it when tapped. */
+    private fun sessionPill(column: LinearLayout, above: Int) {
+        val guest = Browser.profile.isGuest
+        if (!guest && !isPrivate) return
+        column.addView(text(if (guest) "Guest session active" else "Private session active", 10.5f, if (style.isDark) 0xFFDDD6FE.toInt() else 0xFF5B21B6.toInt(), 500).apply {
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            background = rounded(0x29A78BFA, dp(99f), dp(1), 0x4DA78BFA)
+            touchable(this) {
+                ui.sheet(if (guest) "Guest" else "Private tab", Look.of(tab)) {
+                    note(if (guest) "Nothing you do here is kept, and your own bookmarks and passwords are out of sight. Leaving guest mode clears everything."
+                    else "The pages you open here aren't added to your history, and cookies are forgotten when you close your private tabs. Your internet provider and the websites can still see your visit.")
+                }
+            }
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(above) })
+    }
+
+    private fun recent() = if (prefs.homeRecent) Shortcuts.recent() else emptyList()
+    private fun titleOf(visit: Visit) = if (isPrivate) "Masked session" else visit.title.ifBlank { siteOf(visit.url) }
+
+    private fun time(visit: Visit): String = when {
+        DateUtils.isToday(visit.last) -> DateFormat.getTimeFormat(ui).format(visit.last)
+        DateUtils.isToday(visit.last + DateUtils.DAY_IN_MILLIS) -> "yesterday"
+        else -> DateFormat.format("d MMM", visit.last).toString()
+    }
+
+    private fun badge(visit: Visit): View = if (isPrivate) FrameLayout(ui).apply {
+        background = rounded(style.hover, dp(8f))
+        addView(glyph(R.drawable.ic_mask, 14, style.soft))
+    } else SiteIcon(ui, Look.of(tab)).apply { show(visit.url) }
+
+    /** What was open in ordinary tabs stays masked in a private one. */
+    private fun opens(view: View, visit: Visit) = touchable(view, if (isPrivate) "Masked session" else "Continue " + titleOf(visit)) {
+        if (isPrivate) return@touchable ui.say("Hidden here. Open an ordinary tab to see it")
+        val there = Browser.tabs.visible(false).firstOrNull { it.url == visit.url }
+        if (there != null) Browser.tabs.select(there) else open(visit.url)
+    }.also { if (!isPrivate) view.setOnLongClickListener { ui.pageMenu(visit.url, visit.title); true } }
+
+    private fun card(visit: Visit) = FrameLayout(ui).apply {
+        background = pressable(rounded(style.surface, dp(20f), dp(1), style.border), style.ink, dp(20f))
+        addView(row(0, 0, 0).apply {
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            addView(badge(visit), dp(26), dp(26))
+            addView(LinearLayout(ui).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), 0, dp(18), 0)
+                addView(text(titleOf(visit), 13.5f, style.ink, 600))
+                addView(mono(if (isPrivate) "hidden in private" else "${siteOf(visit.url)} · ${time(visit)}", 10.5f, style.faint).apply { setPadding(0, dp(4), 0, 0) })
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        }, MATCH_PARENT, WRAP_CONTENT)
+        opens(this, visit)
+        addView(FrameLayout(ui).apply {
+            addView(FrameLayout(ui).apply {
+                background = rounded(style.ink.alpha(0.06f), dp(11f))
+                addView(glyph(R.drawable.ic_close, 11, style.faint))
+            }, LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.END).apply { topMargin = dp(10); marginEnd = dp(10) })
+            touchable(this, "Dismiss") { Shortcuts.dismiss(visit); show(tab); ui.say("Card dismissed") }
+        }, LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END))
+    }
+
+    /** Comes to rest with a whole card at the edge. */
+    private fun snap(row: HorizontalScrollView, step: Int) {
+        val settle = Runnable { row.smoothScrollTo((row.scrollX + step / 2) / step * step, 0) }
+        row.setOnScrollChangeListener { _, _, _, _, _ -> row.removeCallbacks(settle); row.postDelayed(settle, 90) }
+        @SuppressLint("ClickableViewAccessibility") // only watches, and leaves the touch to the row
+        row.setOnTouchListener { _, event ->
+            row.removeCallbacks(settle)
+            if (event.actionMasked == android.view.MotionEvent.ACTION_UP) row.postDelayed(settle, 90)
+            false
+        }
+    }
+
+    private fun spaces() = LinearLayout(ui).apply {
+        setPadding(dp(4), dp(4), dp(4), dp(4))
+        background = rounded(style.surface, dp(99f), dp(1), style.border)
+        for ((i, name) in Shortcuts.SPACES.withIndex()) addView(LinearLayout(ui).apply {
+            val on = name == space
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(11), dp(4), dp(11), dp(4))
+            if (on) {
+                background = rounded(style.elevated, dp(99f))
+                addView(View(ui).apply { background = rounded(style.accent, dp(2f)) }, LinearLayout.LayoutParams(dp(4), dp(4)).apply { marginEnd = dp(5) })
+            }
+            addView(text(name, 11f, if (on) style.ink else style.soft, 500))
+            touchable(this, name) { prefs.homeSpace = name; editing = false; show(tab) }
+            isSelected = on
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { if (i > 0) marginStart = dp(2) })
+    }
+
+    private fun tile(one: Shortcut, place: Int, wide: Boolean) = FrameLayout(ui).apply {
+        background = pressable(rounded(style.surface, dp(18f), dp(1), style.border), style.ink, dp(18f))
+        minimumHeight = dp(76)
+        val box = FrameLayout(ui).apply { background = rounded(style.hover, dp(10f)); addView(glyph(one)) }
+        addView(LinearLayout(ui).apply {
+            setPadding(dp(13), dp(13), dp(13), dp(13))
+            orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            if (wide) gravity = Gravity.CENTER_VERTICAL
+            addView(box, dp(30), dp(30))
+            if (wide) addView(LinearLayout(ui).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), 0, 0, 0)
+                addView(text(one.name, 12f, style.ink, 500))
+                addView(mono(siteOf(one.url), 9.5f, style.faint).apply { setPadding(0, dp(3), 0, 0) })
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            else addView(text(one.name, 12f, style.ink, 500).apply { setPadding(0, dp(8), 0, 0) })
+        }, LayoutParams(MATCH_PARENT, WRAP_CONTENT, if (wide) Gravity.CENTER_VERTICAL else Gravity.TOP))
+        touchable(this, one.name) { if (!editing) open(one.url) }
+        setOnLongClickListener { tileMenu(one); true }
+        if (editing) addView(FrameLayout(ui).apply {
+            addView(FrameLayout(ui).apply {
+                background = rounded(style.elevated, dp(9f), dp(1), style.strong)
+                addView(glyph(R.drawable.ic_close, 10))
+            }, LayoutParams(dp(18), dp(18), Gravity.TOP or Gravity.END).apply { topMargin = dp(6); marginEnd = dp(6) })
+            touchable(this, "Remove " + one.name) { remove(one, place) }
+        }, LayoutParams(dp(40), dp(40), Gravity.TOP or Gravity.END))
+    }
+
+    private fun plus() = FrameLayout(ui).apply {
+        background = pressable(rounded(0, dp(18f)).apply { setStroke(dp(1), style.border, dp(3f), dp(3f)) }, style.ink, dp(18f))
+        minimumHeight = dp(76)
+        addView(glyph(R.drawable.home_add, 18, style.faint))
+        touchable(this, "Add a shortcut") { add() }
+    }
+
+    private fun pin(name: String, icon: View, action: () -> Unit) = LinearLayout(ui).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        background = pressable(rounded(style.surface, dp(18f), dp(1), style.border), style.ink, dp(18f))
+        addView(icon, LinearLayout.LayoutParams(dp(16), dp(16)))
+        addView(text(name, 9.5f, style.soft).apply { gravity = Gravity.CENTER; setPadding(dp(6), dp(5), dp(6), 0) })
+        touchable(this, name, action)
+    }
+
+    // The foot
+
+    private fun open() = Browser.tabs.visible(isPrivate).size
+
+    private fun tabCount() = FrameLayout(ui).apply {
+        val open = open()
+        addView(FrameLayout(ui).apply {
+            background = rounded(0, dp(6f), dp(1.5f).toInt(), style.ink)
+            addView(mono(if (open > 99) "∞" else "$open", if (open > 9) 9f else 10.5f, style.ink, 700).apply { letterSpacing = 0f }, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
+        }, LayoutParams(dp(20), dp(20), Gravity.CENTER))
+        contentDescription = if (open == 1) "1 tab" else "$open tabs"
+    }
+
+    private fun dots() = FrameLayout(ui).apply { addView(glyph(R.drawable.home_dots, 18)); contentDescription = "Menu" }
+
+    /** The round tabs or menu button, by what is [inside]. */
+    private fun circle(size: Int, inside: View, back: Int = style.dock, line: Int = style.strong) = FrameLayout(ui).apply {
+        background = pressable(rounded(back, dp(size / 2f), dp(1), line), style.ink, dp(size / 2f))
+        layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
+        addView(inside, MATCH_PARENT, MATCH_PARENT)
+        val name = inside.contentDescription
+        inside.contentDescription = null
+        if (name == "Menu") touchable(this, name) { ui.openMenu() } else tabsButton(this, name)
+    }
+
+    private fun tabsButton(view: View, name: CharSequence) {
+        touchable(view, name) { ui.openTabs() }
+        view.setOnLongClickListener { Browser.tabs.open(null, isPrivate); true }
+    }
+
+    private fun plain(inside: View, name: String, action: () -> Unit) = FrameLayout(ui).apply {
+        addView(inside, MATCH_PARENT, MATCH_PARENT)
+        inside.contentDescription = null
+        touchable(this, name, action)
+    }
+
+    private fun bracketed() = mono("[${open()}]", 12f, style.ink, 600).apply {
+        gravity = Gravity.CENTER
+        minWidth = dp(40)
+        minHeight = dp(40)
+        tabsButton(this, if (open() == 1) "1 tab" else "${open()} tabs")
+    }
+
+    /** The search, with the microphone at its end. Swipe it sideways for the next tab, or up for all of them. */
+    private fun searchField(hint: String, size: Float, mono: Boolean = false, icon: Int = 0, ink: Int = style.faint, centred: Boolean = false) = SwipeArea(ui).apply {
+        this@Home.hint = hint
+        val label = ui.homeText(hint, size, ink, if (ink == style.ink) 500 else 400, if (mono) Fonts.mono(ui) else Fonts.sans(ui)).apply { gravity = Gravity.CENTER_VERTICAL }
+        words = label
+        hintColour = ink
+        val mic = Mic()
+        this@Home.mic = mic
+        dictation = Dictation(ui, isPrivate, this@Home).apply { attach(mic) }
+        clipChildren = false
+        addView(LinearLayout(ui).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            val sign = if (icon > 0) ui.iconView(R.drawable.ic_search, style.accent) else null
+            val place = LinearLayout.LayoutParams(dp(icon), dp(icon)).apply { marginEnd = dp(8) }
+            if (centred) addView(LinearLayout(ui).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(44), 0, 0, 0) // as wide as the microphone on the other side
+                addView(sign, place)
+                addView(label, WRAP_CONTENT, MATCH_PARENT)
+            }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f)) else {
+                if (sign != null) addView(sign, place)
+                addView(label, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+            }
+            addView(mic, LinearLayout.LayoutParams(dp(44), MATCH_PARENT))
+        }, MATCH_PARENT, MATCH_PARENT)
+        touchable(this, hint) { ui.editAddress() }
+        setOnLongClickListener { ui.addressMenu(); true }
+    }
+
+    private var hintColour = 0
+
+    // Talking
+
+    override fun onListening(words: String?, cancelling: Boolean) {
+        val label = this.words ?: return
+        mic?.level = if (words == null) null else mic?.level ?: 0f
+        mic?.cancelling = cancelling
+        label.text = when {
+            words == null -> hint
+            cancelling -> "Let go to cancel"
+            words.isEmpty() -> "Listening…"
+            else -> words
+        }
+        // The newest words stay in sight.
+        label.ellipsize = if (words.isNullOrEmpty()) TextUtils.TruncateAt.END else TextUtils.TruncateAt.START
+        label.setTextColor(if (words == null) hintColour else style.ink)
+    }
+
+    override fun onLoudness(level: Float) { if (mic?.level != null) mic?.level = level }
+    override fun onSaid(words: String) { Browser.tabs.current?.load(addressFor(words, searchEngine(prefs))) }
+
+    /** The microphone. A disc grows behind it with the voice, for as long as it is on. */
+    @SuppressLint("ViewConstructor")
+    private inner class Mic : FrameLayout(ui) {
+        private val icon = glyph(R.drawable.home_mic, 15, style.soft)
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var size = 0f
+        var cancelling = false
+        var level: Float? = null
+            set(value) {
+                field = value
+                icon.imageTintList = ColorStateList.valueOf(if (value == null) style.soft else style.back)
+                invalidate()
+            }
+
+        init {
+            setWillNotDraw(false)
+            contentDescription = "Hold to talk"
+            addView(icon)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val target = level?.let { dp(15f) + it * dp(6f) } ?: 0f
+            size += (target - size) * 0.3f
+            if (size > 1f) {
+                paint.color = if (cancelling) style.faint else style.accent
+                canvas.drawCircle(width / 2f, height / 2f, size, paint)
+            }
+            if (kotlin.math.abs(target - size) > 0.5f) postInvalidateOnAnimation()
+        }
+    }
+
+    // Shortcuts
+
+    private fun open(url: String) { Browser.tabs.current?.load(url) }
+
+    private fun remove(one: Shortcut, place: Int = Shortcuts.of(space).indexOfFirst { it.url == one.url }) {
+        val from = space
+        Shortcuts.remove(from, one)
+        show(tab)
+        ui.say("Shortcut removed", "Undo") { Shortcuts.restore(from, one, place); show(tab) }
+    }
+
+    private fun tileMenu(one: Shortcut) {
+        ui.sheet(one.name, Look.of(tab)) { close ->
+            row("Open in a new tab", icon = R.drawable.ic_plus) { close(); Browser.tabs.open(one.url, isPrivate) }
+            if (!isPrivate) row("Open in a private tab", icon = R.drawable.ic_mask) { close(); Browser.tabs.open(one.url, true) }
+            row("Remove from $space", icon = R.drawable.ic_trash) { close(); remove(one) }
+            row("Add a shortcut", icon = R.drawable.home_add) { close(); add() }
+            if (prefs.homeStyle != "obsidian") for (other in Shortcuts.SPACES - space) row("Show $other", icon = R.drawable.ic_layers) { close(); prefs.homeSpace = other; show(tab) }
+        }
+    }
+
+    private fun add() {
+        val to = space
+        ui.sheet("Add to $to", Look.of(tab)) { close ->
+            var name = ""
+            var url = ""
+            input("Site name (e.g. Linear)", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS) { name = it.trim() }
+            input("URL (e.g. linear.app)", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI) { url = it.trim() }
+            button("Add shortcut") {
+                val address = if (url.isEmpty()) "" else addressFor(url, SEARCH_ENGINES.first())
+                // Anything that isn't an address would have become a search.
+                if (address.isEmpty() || !isWeb(address) || " " in url || "." !in url && ":" !in url) return@button ui.say("That address isn't complete")
+                Shortcuts.add(to, Shortcut(name.ifEmpty { nameOf(siteOf(address)) }, address))
+                close()
+                show(tab)
             }
         }
-        if (recent.isEmpty() && bookmarks.isEmpty()) {
-            body.row("Make this your browser", "Links from other apps will open here", R.drawable.ic_star) { ui.askToBeDefault() }
-            body.row("Bring your bookmarks", "From a file saved by another browser", R.drawable.ic_upload) { ui.importBookmarks() }
-            body.row("Choose how it looks", "Light or dark, and where the address goes", R.drawable.ic_sliders) { ui.openSettings("Appearance") }
-        }
-        content.addView(body)
     }
 
-    private fun shortcut(bookmark: Bookmark, look: Look) = LinearLayout(ui).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-        setPadding(dp(4), dp(8), dp(4), dp(8))
-        background = pressable(null, look.ink, dp(18f))
-        isFocusable = true
-        addView(SiteIcon(ui, look).apply { show(bookmark.url) }, dp(54), dp(54))
-        addView(ui.label(bookmark.title, 12.5f, look.ink, lines = 1).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) })
-        setOnClickListener { Browser.tabs.current?.load(bookmark.url) }
-        setOnLongClickListener { ui.pageMenu(bookmark.url, bookmark.title); true }
+    // Touch
+
+    private fun touchable(view: View, name: CharSequence? = null, action: () -> Unit) {
+        view.isFocusable = true
+        if (name != null) view.contentDescription = name
+        view.stateListAnimator = StateListAnimator().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), scaled(view, 0.95f))
+            addState(intArrayOf(), scaled(view, 1f))
+        }
+        view.setOnClickListener { action() }
     }
+
+    private fun scaled(view: View, to: Float) = ObjectAnimator.ofPropertyValuesHolder(view, PropertyValuesHolder.ofFloat(SCALE_X, to), PropertyValuesHolder.ofFloat(SCALE_Y, to)).apply {
+        duration = 180
+        interpolator = SPRING
+    }
+}
+
+/** Tiles in three columns. A child's width is how many columns it takes; every tile in a line is as tall as the tallest. */
+@SuppressLint("ViewConstructor")
+private class Bento(ui: MainActivity, private val gap: Int) : ViewGroup(ui) {
+    private class Place(val column: Int, val line: Int, val span: Int)
+
+    private fun places(): List<Place> {
+        var column = 0
+        var line = 0
+        return (0 until childCount).map { i ->
+            val span = getChildAt(i).layoutParams.width.coerceIn(1, 3)
+            if (column + span > 3) { column = 0; line++ }
+            Place(column, line, span).also { column += span }
+        }
+    }
+
+    private var heights = IntArray(0)
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val all = MeasureSpec.getSize(widthMeasureSpec)
+        val one = (all - paddingLeft - paddingRight - 2 * gap) / 3
+        val places = places()
+        heights = IntArray((places.lastOrNull()?.line ?: -1) + 1)
+        fun width(place: Place) = MeasureSpec.makeMeasureSpec(one * place.span + gap * (place.span - 1), MeasureSpec.EXACTLY)
+        for ((i, place) in places.withIndex()) {
+            val child = getChildAt(i)
+            child.measure(width(place), getChildMeasureSpec(MeasureSpec.UNSPECIFIED, 0, child.layoutParams.height))
+            heights[place.line] = maxOf(heights[place.line], child.measuredHeight)
+        }
+        for ((i, place) in places.withIndex()) getChildAt(i).measure(width(place), MeasureSpec.makeMeasureSpec(heights[place.line], MeasureSpec.EXACTLY))
+        setMeasuredDimension(all, heights.sum() + gap * maxOf(0, heights.size - 1) + paddingTop + paddingBottom)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val one = (width - paddingLeft - paddingRight - 2 * gap) / 3
+        for ((i, place) in places().withIndex()) {
+            val child = getChildAt(i)
+            val offset = place.column * (one + gap)
+            val x = if (layoutDirection == LAYOUT_DIRECTION_RTL) width - paddingRight - offset - child.measuredWidth else paddingLeft + offset
+            val y = paddingTop + heights.take(place.line).sum() + gap * place.line
+            child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
+        }
+    }
+}
+
+/** A rounded field with a soft ring around it. */
+private class Ring(private val fill: Int, private val line: Int, private val ring: Int, private val wide: Float, private val thin: Float) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun draw(canvas: Canvas) {
+        fun band(inset: Float, colour: Int, stroke: Float) {
+            paint.color = colour
+            paint.style = if (stroke > 0) Paint.Style.STROKE else Paint.Style.FILL
+            paint.strokeWidth = stroke
+            val half = inset + stroke / 2
+            val radius = bounds.height() / 2f - half
+            canvas.drawRoundRect(bounds.left + half, bounds.top + half, bounds.right - half, bounds.bottom - half, radius, radius, paint)
+        }
+        band(0f, ring, wide)
+        band(wide, fill, 0f)
+        band(wide - thin, line, thin)
+    }
+
+    override fun setAlpha(alpha: Int) = Unit
+    override fun setColorFilter(filter: android.graphics.ColorFilter?) = Unit
+    @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
 }
