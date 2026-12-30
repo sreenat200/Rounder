@@ -65,7 +65,7 @@ class TabEvents(private val tab: Tab) :
             if (isWeb(request.uri)) tab.applyScripts(request.uri)
             return null
         }
-        if (scheme == "file") return GeckoResult.fromValue(if (request.uri.startsWith("file://" + Offline.folder.path)) AllowOrDeny.ALLOW else AllowOrDeny.DENY)
+        if (scheme == "file") return GeckoResult.fromValue(if (request.uri.startsWith("file://${Offline.folder.path}/") && ".." !in request.uri) AllowOrDeny.ALLOW else AllowOrDeny.DENY)
         if (request.hasUserGesture || request.isDirectNavigation) ui?.let { OtherApps.offer(it, tab, request.uri) }
         return GeckoResult.fromValue(AllowOrDeny.DENY)
     }
