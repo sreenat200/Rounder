@@ -19,7 +19,7 @@ import android.widget.TextView
 class HomeStyle(
     val back: Int, val surface: Int, val elevated: Int, val hover: Int, val border: Int, val strong: Int,
     val ink: Int, val soft: Int, val faint: Int, val dock: Int, val accent: Int, private val glow: Glow, val isDark: Boolean = true,
-    private val colours: IntArray? = null,
+    private val colours: IntArray? = null, private val across: Boolean = false,
 ) {
     /** A soft light behind everything. Sizes and places are parts of the screen. */
     class Glow(val colour: Int, val width: Float, val height: Float, val y: Float, val end: Float)
@@ -33,11 +33,11 @@ class HomeStyle(
 
         override fun onBoundsChange(bounds: android.graphics.Rect) {
             if (bounds.isEmpty) return
-            if (colours != null) fill.shader = LinearGradient(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat(), colours, null, Shader.TileMode.CLAMP)
+            if (colours != null) fill.shader = LinearGradient(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), (if (across) bounds.top else bounds.bottom).toFloat(), colours, null, Shader.TileMode.CLAMP)
             paint.shader = RadialGradient(0f, 0f, 1f, intArrayOf(glow.colour, glow.colour and 0xFFFFFF), floatArrayOf(0f, glow.end), Shader.TileMode.CLAMP).apply {
                 setLocalMatrix(Matrix().apply {
                     setScale(glow.width * bounds.width(), glow.height * bounds.height())
-                    postTranslate(bounds.exactCenterX(), glow.y * bounds.height())
+                    postTranslate(bounds.exactCenterX(), bounds.top + glow.y * bounds.height())
                 })
             }
         }
@@ -56,10 +56,21 @@ class HomeStyle(
 
     companion object {
         private const val VIOLET = 0xFFA78BFA.toInt()
-        val STYLES = listOf("obsidian" to "Obsidian Dock", "swiss" to "Swiss Paper", "arc" to "Thumb Arc", "zen" to "Pure Zen", "spaces" to "Colour Spaces")
+        val STYLES = listOf("search" to "Search Sheet", "obsidian" to "Obsidian Dock", "swiss" to "Swiss Paper", "arc" to "Thumb Arc", "zen" to "Pure Zen", "spaces" to "Colour Spaces")
         val ACCENTS = listOf("#E5E7EB" to "Monochrome Ice", "#6EE7B7" to "Mint Sage", "#60A5FA" to "Soft Cobalt", "#FBBF24" to "Warm Amber", "#F472B6" to "Rose Quartz")
 
         private fun white(part: Float) = (-1).alpha(part)
+
+        /** One light from side to side, behind the search panel. */
+        private fun search(isPrivate: Boolean, light: Boolean): HomeStyle {
+            val colours = when {
+                isPrivate -> if (light) longArrayOf(0xFFD9CBF5, 0xFFE6DCF9, 0xFFEBDDF3) else longArrayOf(0xFF1A1036, 0xFF2B1A4F, 0xFF3D2460)
+                light -> longArrayOf(0xFFDCD9F2, 0xFFEBDDE9, 0xFFF6DEDC)
+                else -> longArrayOf(0xFF1C182F, 0xFF2C1E2D, 0xFF3B242C)
+            }.map { it.toInt() }.toIntArray()
+            val ink = if (light) 0xFF1B1526.toInt() else -1
+            return HomeStyle(colours[1], ink.alpha(0.06f), ink.alpha(0.1f), ink.alpha(0.1f), ink.alpha(0.1f), ink.alpha(0.16f), ink, ink.alpha(0.72f), ink.alpha(0.6f), ink.alpha(0.1f), ink, Glow(0, 1f, 1f, 0f, 1f), !light, colours, across = true)
+        }
 
         /** Every space has colours of its own, so it is known at a glance which one is open. */
         private fun spaces(name: String, light: Boolean): HomeStyle {
@@ -80,6 +91,7 @@ class HomeStyle(
         fun of(prefs: Prefs, isPrivate: Boolean): HomeStyle {
             val accent = runCatching { android.graphics.Color.parseColor(prefs.accent) }.getOrDefault(0xFFE5E7EB.toInt())
             val paper = !Look.now.isDark
+            if (prefs.homeStyle == "search") return search(isPrivate, paper && !isPrivate)
             if (prefs.homeStyle == "spaces") return spaces(if (isPrivate) "Private" else prefs.homeSpace, paper)
             return when {
                 isPrivate && paper -> HomeStyle(0xFFEFEBF5.toInt(), 0xFFE5DFEE.toInt(), 0xFFFAF8FC.toInt(), 0xFFDAD2E8.toInt(), 0x295B21B6, 0x475B21B6, 0xFF1B1526.toInt(), 0xA81B1526.toInt(), 0x701B1526, 0xFFEFEBF5.toInt(), VIOLET, Glow(VIOLET.alpha(0.2f), 0.75f, 0.44f, 0f, 0.75f), false)

@@ -126,7 +126,7 @@ class TabsScreen(ui: MainActivity, private var isPrivate: Boolean) : Overlay(ui,
             val image = PageImage(ui)
             pictures[tab] = image
             addView(FrameLayout(ui).apply {
-                setBackgroundColor(tone.raised)
+                setBackgroundColor(tone.raised.alpha(0.35f))
                 addView(ui.iconView(if (tab.url.isEmpty()) R.drawable.ic_home else R.drawable.ic_globe, tone.soft), LayoutParams(dp(24), dp(24), Gravity.CENTER))
                 addView(image, MATCH_PARENT, MATCH_PARENT)
             }, LinearLayout.LayoutParams(MATCH_PARENT, dp(190)).apply { val edge = if (ring != 0) dp(2) else 0; setMargins(edge, 0, edge, edge) })

@@ -22,7 +22,7 @@ class Prefs(context: Context) {
 
     // Appearance
     var theme by text("theme", "dark") // system, light, dark
-    var homeStyle by text("homeStyle", "obsidian") // obsidian, swiss, arc, zen
+    var homeStyle by text("startStyle", "search") // search, obsidian, swiss, arc, zen, spaces
     var accent by text("accent", "#E5E7EB")
     var homeRecent by flag("homeRecent", true)
     var homeShortcuts by flag("homeShortcuts", true)

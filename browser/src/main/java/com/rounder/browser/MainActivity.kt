@@ -323,7 +323,9 @@ class MainActivity : ComponentActivity() {
     private fun paintBehind() {
         val look = Look.of(current)
         val homeInSight = onHome && overlays.all { it is Sheet }
+        val typing = overlays.lastOrNull { it !is Sheet } as? AddressPanel
         when {
+            typing != null -> { behind = null; root.background = typing.style.backdrop() }
             !homeInSight -> { behind = null; root.setBackgroundColor(look.back) }
             behind === home.backdrop -> Unit
             else -> {
@@ -333,7 +335,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         panes.visibility = if (onHome) View.INVISIBLE else View.VISIBLE
-        val dark = overlays.lastOrNull() is Sheet || if (homeInSight) home.isDark else look.isDark
+        val dark = overlays.lastOrNull() is Sheet || if (typing != null) typing.style.isDark else if (homeInSight) home.isDark else look.isDark
         shadeClock()
         WindowInsetsControllerCompat(window, root).run {
             isAppearanceLightStatusBars = !dark
@@ -382,8 +384,9 @@ class MainActivity : ComponentActivity() {
             frame.foreground = if (inUse) rounded(0, 0f, dp(2), Look.of(current).ink) else null
             view.setDynamicToolbarMaxHeight(if (floats) room else 0)
         }
-        home.setPadding(0, 0, 0, if (hidesSystemBars) 0 else bottomInset)
-        foot.setPadding(0, 0, 0, if (onHome && !onTop) bottomInset + dp(72) else if (onTop || barGone) bottomInset + dp(8) else barHeight + dp(4))
+        home.setPadding(0, 0, 0, if (hidesSystemBars || home.reachesFoot) 0 else bottomInset)
+        home.fit()
+        foot.setPadding(0, 0, 0, if (onHome && !onTop && !home.reachesFoot) bottomInset + dp(72) else if (onTop || barGone) bottomInset + dp(8) else barHeight + dp(4))
         slideTo(if (floats && !barShown) room.toFloat() else 0f, now = true)
     }
 
@@ -531,6 +534,7 @@ class MainActivity : ComponentActivity() {
         overlay.leave { root.removeView(overlay) }
         if (overlays.isEmpty()) views.forEach { it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO }
         (overlays.lastOrNull() as? Screen)?.refresh()
+        (overlays.lastOrNull() as? AddressPanel)?.refresh()
         if (overlays.isEmpty()) showHome() else paintBehind()
         arrange()
     }

@@ -174,7 +174,7 @@ fun MainActivity.openClear() {
     val chosen = Engine.CLEARING.associateWith { it.flags and org.mozilla.geckoview.StorageController.ClearFlags.PERMISSIONS == 0L }.toMutableMap()
     var tabs = false
     sheet("Clear data") { close ->
-        val when_ = Body(ui, look)
+        val when_ = Body(ui, look, sides)
         fun showSpan() {
             when_.removeAllViews()
             when_.pick("History from", spans, span) { span = it; showSpan() }

@@ -84,7 +84,7 @@ fun Context.pillButton(text: String, look: Look, strong: Boolean, onClick: () ->
     gravity = Gravity.CENTER
     minHeight = dp(48)
     setPadding(dp(22), 0, dp(22), 0)
-    background = pressable(rounded(if (strong) look.ink else look.raised, dp(24f)), if (strong) look.back else look.ink, dp(24f))
+    background = pressable(rounded(if (strong) look.ink else look.raised, dp(28f)), if (strong) look.back else look.ink, dp(28f))
     isFocusable = true
     setOnClickListener { onClick() }
 }
@@ -97,11 +97,16 @@ fun Context.field(hint: String, text: String, type: Int = InputType.TYPE_CLASS_T
     setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
     setTextColor(look.ink)
     setHintTextColor(look.soft)
+    blueCursor()
     // Nothing typed here should end up in a keyboard's own memory.
     imeOptions = imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-    background = rounded(look.raised, dp(14f))
-    minHeight = dp(52)
-    setPadding(dp(16), dp(12), dp(16), dp(12))
+    background = rounded(look.raised, dp(28f))
+    minHeight = dp(56)
+    setPadding(dp(24), dp(14), dp(24), dp(14))
+}
+
+fun EditText.blueCursor() {
+    if (android.os.Build.VERSION.SDK_INT >= 29) textCursorDrawable = rounded(0xFF3B6CFF.toInt(), dp(1f)).apply { setSize(dp(2), dp(22)) }
 }
 
 /** Room around the fields in a dialog. */
@@ -113,8 +118,9 @@ fun Context.framed(vararg views: View) = ScrollView(this).apply {
     })
 }
 
-/** A website's icon, or its first letter on a quiet tile. */
-class SiteIcon(context: Context, private val look: Look) : View(context) {
+/** A website's icon, or its first letter on a quiet tile. In a list it is [round], and stands without a tile. */
+class SiteIcon(context: Context, private val look: Look, private val round: Boolean = false) : View(context) {
+    private var onWhite = false
     private var letter = ""
     private var image: Bitmap? = null
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -123,21 +129,36 @@ class SiteIcon(context: Context, private val look: Look) : View(context) {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         clipToOutline = true
         outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, view.width * 0.28f)
+            override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, view.width * if (round) 0.5f else 0.28f)
         }
     }
 
     fun show(url: String, icon: Bitmap? = Icons.saved(hostOf(url))) {
         image = icon
+        onWhite = round && look.isDark && icon != null && isDim(icon)
         letter = nameOf(siteOf(url)).firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "·"
         invalidate()
     }
 
+    /** A black drawing with nothing behind it would be lost on a dark page. */
+    private fun isDim(icon: Bitmap): Boolean {
+        val small = runCatching { Bitmap.createScaledBitmap(icon, 12, 12, true).copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() ?: return false
+        val dots = IntArray(144).also { small.getPixels(it, 0, 12, 0, 0, 12, 12) }.filter { it ushr 24 > 100 }
+        return dots.isNotEmpty() && dots.map(android.graphics.Color::luminance).average() < 0.06
+    }
+
     override fun onDraw(canvas: Canvas) {
         val size = width.toFloat()
-        paint.color = look.raised
-        canvas.drawRoundRect(0f, 0f, size, height.toFloat(), size * 0.28f, size * 0.28f, paint)
         val image = image
+        if (round && image != null) {
+            paint.color = -1
+            if (onWhite) canvas.drawCircle(size / 2, size / 2, size / 2, paint)
+            val inset = if (onWhite) size * 0.17f else 0f
+            return canvas.drawBitmap(image, null, android.graphics.RectF(inset, inset, size - inset, size - inset), paint)
+        }
+        paint.color = look.raised
+        val corner = size * if (round) 0.5f else 0.28f
+        canvas.drawRoundRect(0f, 0f, size, height.toFloat(), corner, corner, paint)
         if (image != null) {
             // Small pictures get a border of tile rather than being blown up.
             val inset = if (image.width < width * 0.6f) size * 0.24f else 0f

@@ -10,7 +10,7 @@ import org.mozilla.geckoview.GeckoWebExecutor
 import org.mozilla.geckoview.WebRequest
 
 /** One setting, found by its name or by [also], other words people may look for. */
-private class Setting(val section: String, val name: String, val also: String, val show: Body.() -> Unit)
+private class Setting(val section: String, val name: String, val also: String, val show: Body.(icon: Int) -> Unit)
 
 private val SECTIONS = listOf(
     Triple("General", "Search, start page, tabs", R.drawable.ic_settings),
@@ -28,15 +28,15 @@ private class Settings(val ui: MainActivity) {
     val prefs get() = Browser.prefs
 
     fun flag(name: String, about: String?, value: KMutableProperty0<Boolean>, also: String = "", then: () -> Unit = {}) {
-        all += Setting(section, name, also) { toggle(name, about, value.get()) { value.set(it); then() } }
+        all += Setting(section, name, also) { icon -> toggle(name, about, value.get(), icon) { value.set(it); then() } }
     }
 
     fun <T> pick(name: String, options: List<Pair<T, String>>, value: KMutableProperty0<T>, also: String = "", explain: Map<T, String> = emptyMap(), then: () -> Unit = {}) {
-        all += Setting(section, name, also) { pick(name, options, value.get(), explain = explain) { value.set(it); then(); ui.refreshAll() } }
+        all += Setting(section, name, also) { icon -> pick(name, options, value.get(), icon, explain = explain) { value.set(it); then(); ui.refreshAll() } }
     }
 
     fun link(name: String, about: () -> String?, also: String = "", action: () -> Unit) {
-        all += Setting(section, name, also) { row(name, about()) { action() } }
+        all += Setting(section, name, also) { icon -> row(name, about(), icon) { action() } }
     }
 
     fun engine() = Engine.apply()
@@ -66,7 +66,7 @@ private fun MainActivity.allSettings(): List<Setting> = Settings(this).apply {
     link("Default browser", { "Open links from other apps here" }, "default") { askToBeDefault() }
 
     section = "Appearance"
-    pick("Home screen", HomeStyle.STYLES, prefs::homeStyle, "start page style design", mapOf("obsidian" to "Recent cards, shortcuts and a dock", "swiss" to "Cream paper with a greeting. Always light", "arc" to "Pins above a ringed search", "zen" to "Black, with only the last page and the search", "spaces" to "A colour for each list, favourites as icons and your open tabs below")) { restyle("Appearance") }
+    pick("Home screen", HomeStyle.STYLES, prefs::homeStyle, "start page style design", mapOf("search" to "A large field on a panel, with your recent pages under it", "obsidian" to "Recent cards, shortcuts and a dock", "swiss" to "Cream paper with a greeting. Always light", "arc" to "Pins above a ringed search", "zen" to "Black, with only the last page and the search", "spaces" to "A colour for each list, favourites as icons and your open tabs below")) { restyle("Appearance") }
     pick("Accent colour", HomeStyle.ACCENTS, prefs::accent, "home screen")
     flag("Recent pages on the home screen", null, prefs::homeRecent, "start page continue") { refreshAll() }
     flag("Shortcuts on the home screen", null, prefs::homeShortcuts, "start page tiles") { refreshAll() }
@@ -135,19 +135,39 @@ fun MainActivity.settingsFor(words: String): List<Pair<String, String>> = allSet
 private fun fits(setting: Setting, words: String) = words.trim().lowercase().split(" ").all { it in (setting.name + " " + setting.also).lowercase() }
 
 fun MainActivity.openSettings(section: String? = null) {
-    if (section != null) return screen(section) { for (setting in allSettings()) if (setting.section == section) setting.show(this) }.let {}
-    val words = Body.Words()
-    screen("Settings") {
-        search("Search settings", words) { typed ->
-            if (typed.isNotEmpty()) {
-                val found = allSettings().filter { fits(it, typed) }
-                for (setting in found) setting.show(this)
-                if (found.isEmpty()) note("No setting has that name.")
-                return@search
-            }
-            for ((name, about, icon) in SECTIONS) row(name, about, icon) { openSettings(name) }
-            row("Tools", "Automations, sync, remote control", R.drawable.ic_layers) { openTools() }
+    if (section != null) return screen(section) { for (setting in allSettings()) if (setting.section == section) setting.show(this, 0) }.let {}
+    var words: Body.Words? = null
+    screen("Settings", actions = { page ->
+        addView(iconButton(if (words == null) R.drawable.ic_search else R.drawable.ic_close, if (words == null) "Search settings" else "Stop searching", Look.now.ink) {
+            words = if (words == null) Body.Words() else null
+            page.refresh()
+        })
+    }) {
+        val all = allSettings()
+        fun part(name: String) = SECTIONS.first { it.first == name }.let { (name, about, icon) -> row(name, about, icon) { openSettings(name) } }
+        fun one(name: String, icon: Int) = all.first { it.name == name }.show(this, icon)
+        fun everything() {
+            section("Global")
+            part("Sites")
+            part("Privacy")
+            part("Connection")
+            section("Defaults")
+            one("Default browser", R.drawable.ic_window)
+            one("Home screen", R.drawable.ic_home)
+            one("Search engine", R.drawable.ic_search)
+            one("Theme", R.drawable.ic_moon)
+            part("General")
+            section("Storage")
+            row("Passwords and autofill", null, R.drawable.ic_key) { openPasswords() }
+            row("Downloads", null, R.drawable.ic_download) { openDownloads() }
+            row("Offline pages", null, R.drawable.ic_offline) { openOffline() }
+            row("Clear data", null, R.drawable.ic_trash) { openClear() }
+            section("Look and feel")
+            part("Appearance")
+            part("Accessibility")
+            section("More")
             row("Extensions", null, R.drawable.ic_puzzle) { openAddons() }
+            row("Tools", "Automations, sync, remote control", R.drawable.ic_layers) { openTools() }
             row("Help", null, R.drawable.ic_help) { openHelp() }
             row("About", "Version ${BuildConfig.VERSION_NAME}, updates", R.drawable.ic_info) { openAbout() }
             row("Reset settings", "Bookmarks, passwords and tabs stay", R.drawable.ic_reset) {
@@ -158,6 +178,14 @@ fun MainActivity.openSettings(section: String? = null) {
                 }
             }
         }
+        val typing = words ?: return@screen everything()
+        val field = search("Search settings", typing) { typed ->
+            if (typed.isEmpty()) return@search
+            val found = all.filter { fits(it, typed) }
+            for (setting in found) setting.show(this, 0)
+            if (found.isEmpty()) note("No setting has that name.")
+        }
+        if (typing.text.isEmpty()) field.post { if (field.requestFocus()) getSystemService(android.view.inputmethod.InputMethodManager::class.java).showSoftInput(field, 0) }
     }
 }
 

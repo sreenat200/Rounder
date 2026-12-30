@@ -82,7 +82,7 @@ class Bar(private val ui: MainActivity) : LinearLayout(ui) {
         isClickable = true // taps between the buttons don't reach the page underneath
         addView(back)
         addView(home)
-        addView(capsule, LayoutParams(0, dp(44), 1f))
+        addView(capsule, LayoutParams(0, dp(48), 1f))
         addView(FrameLayout(ui).apply {
             addView(count, FrameLayout.LayoutParams(dp(48), dp(48)))
             addView(tabs)
@@ -110,11 +110,11 @@ class Bar(private val ui: MainActivity) : LinearLayout(ui) {
 
     /** The address, with the loading line along its foot. Swipe it sideways for the next tab, or up for all of them. */
     private inner class Capsule : SwipeArea(ui) {
-        private val lock = ImageView(ui).apply { setPadding(dp(13), dp(13), dp(7), dp(13)) }
+        private val lock = ImageView(ui).apply { setPadding(dp(16), dp(15), dp(10), dp(15)) }
         private val text = TextView(ui).apply {
             gravity = Gravity.CENTER_VERTICAL
             maxLines = 1
-            textSize = 15.5f
+            textSize = 16f
             ellipsize = TextUtils.TruncateAt.END
         }
         private val reload = ui.iconButton(R.drawable.ic_reload, "Reload", look.soft) {
@@ -133,18 +133,18 @@ class Bar(private val ui: MainActivity) : LinearLayout(ui) {
             isFocusable = true
             addView(LinearLayout(ui).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(lock, LayoutParams(dp(42), dp(44)))
+                addView(lock, LayoutParams(dp(44), dp(48)))
                 addView(text, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-                addView(reload, LayoutParams(dp(44), dp(44)))
+                addView(reload, LayoutParams(dp(48), dp(48)))
             }, MATCH_PARENT, MATCH_PARENT)
-            reload.setPadding(dp(13), dp(13), dp(13), dp(13))
+            reload.setPadding(dp(15), dp(15), dp(15), dp(15))
             setOnClickListener { ui.editAddress() }
             lock.setOnClickListener { if (Browser.tabs.current?.url.isNullOrEmpty()) ui.editAddress() else ui.openSiteSheet() }
             setOnLongClickListener { ui.addressMenu(); true }
         }
 
         fun show(tab: Tab?) {
-            background = rounded(look.card, dp(22f))
+            background = rounded(look.raised, dp(24f))
             val url = tab?.url.orEmpty()
             val blank = url.isEmpty()
             text.setTextColor(if (blank) look.soft else look.ink)

@@ -93,7 +93,7 @@ class DictationTest {
         touch(MotionEvent.ACTION_UP, -900f); pass(5000)
         assertEquals("", Browser.tabs.current!!.url)
         assertFalse(shows("never mind"))
-        assertTrue(shows("Search or go…"))
+        assertTrue(shows("Search…"))
     }
 
     @Test fun `saying nothing goes nowhere`() {
@@ -101,5 +101,16 @@ class DictationTest {
         shadowOf(ears).triggerOnError(SpeechRecognizer.ERROR_NO_MATCH); pass(100)
         assertEquals("", Browser.tabs.current!!.url)
         assertTrue(shows("Nothing was heard"))
+    }
+
+    @Test fun `it can be held while typing too`() {
+        ui.editAddress(); pass(300)
+        mic = all().last { it.contentDescription == "Hold to talk" }
+        touch(MotionEvent.ACTION_DOWN); pass(500)
+        assertNotNull(ears)
+        touch(MotionEvent.ACTION_UP)
+        shadowOf(ears).triggerOnResults(words("filter coffee")); pass(400)
+        assertTrue(Browser.tabs.current!!.url, "filter+coffee" in Browser.tabs.current!!.url)
+        assertEquals(1, all().count { it.contentDescription == "Hold to talk" })
     }
 }

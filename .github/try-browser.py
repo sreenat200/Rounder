@@ -99,6 +99,15 @@ def menu(name, wait=1.5):
     tap(name, wait=wait)
 
 
+def settings(name, wait=1.0):
+    """Opens a row of Settings, further down if need be."""
+    menu("Settings")
+    for _ in range(3):
+        if find(name, top=True): break
+        swipe(540, 1700, 540, 900); time.sleep(0.8)
+    tap(name, wait=wait, top=True)
+
+
 # Steps
 
 def start():
@@ -109,7 +118,11 @@ def start():
 
 def home():
     go("https://en.wikipedia.org/wiki/Mysore", 10); go("https://www.theguardian.com/", 12)
-    tap("Home", wait=2); shot("home")
+    go("https://github.com/", 10); tap("Home", wait=2); shot("home")
+    tap("Search…", wait=2); shot("typing", clear=False); type_text("mysore pal"); time.sleep(2); shot("typed", clear=False)
+    tap("Clear"); back(1.5); shot("typing-list", clear=False); back(1.5)
+    tap("Go private", wait=2); shot("home-private"); tap("Leave private", wait=2)
+    menu("Settings"); shot("settings"); swipe(540, 1700, 540, 700); time.sleep(1); shot("settings-down"); back()
     x, y = find("Hold to talk")
     shell(f"input tap {x} {y}"); time.sleep(0.5); shot("mic-tap", clear=False)
     hold = lambda ms: subprocess.Popen(["adb", "shell", f"input swipe {x} {y} {x} {y} {ms}"], stdin=subprocess.DEVNULL)
@@ -118,12 +131,12 @@ def home():
         if find(answer): tap(answer); break
     held = hold(6000); time.sleep(2.5); shot("mic-held", clear=False); print(shell("dumpsys audio | grep -i -A12 'RecordActivityMonitor'")[:900])
     held.wait(); time.sleep(5); shot("mic-released", clear=False); print("MIC AFTER", shell("dumpsys audio | grep -i -A6 'RecordActivityMonitor'")[:500])
+    settings("Home screen"); tap("Obsidian Dock", wait=4, top=True); back(); back(1.5)
     tap("Edit"); tap("Remove Mail"); shot("home-edit", clear=False); tap("Undo"); tap("Done")
     tap("Add a shortcut", wait=2); type_text("Linear"); shot("home-add", clear=False); tap("URL (e.g. linear.app)"); type_text("linear.app"); tap("Add shortcut", wait=2); back() if find("Add shortcut") else None; shot("home-added")
-    for style in ("Swiss Paper", "Thumb Arc", "Pure Zen", "Colour Spaces", "Obsidian Dock"):
-        menu("Settings"); tap("Appearance"); tap("Home screen"); tap(style, wait=4, top=True); back(); back(1.5); shot("style-" + style.split()[0].lower())
+    for style in ("Swiss Paper", "Thumb Arc", "Pure Zen", "Colour Spaces", "Obsidian Dock", "Search Sheet"):
+        settings("Home screen"); tap(style, wait=4, top=True); back(); back(1.5); shot("style-" + style.split()[0].lower())
         if style == "Colour Spaces": swipe(900, 700, 200, 700); time.sleep(1); shot("spaces-work"); swipe(200, 700, 900, 700); time.sleep(1)
-    menu("New private tab", 2); shot("home-private")
     shell(f"am force-stop {APP}"); shell(f"am start -n {APP}/.MainActivity"); time.sleep(0.3); shot("opening", clear=False)
 
 
@@ -172,8 +185,8 @@ def translate():
 
 def dark():
     go("https://example.com", 5)
-    menu("Settings"); tap("Appearance"); tap("Dark pages"); back(); back(); time.sleep(2); shot("dark-page")
-    menu("Settings"); tap("Appearance"); tap("Dark pages"); back(); back()
+    settings("Appearance"); tap("Dark pages"); back(); back(); time.sleep(2); shot("dark-page")
+    settings("Appearance"); tap("Dark pages"); back(); back()
 
 
 def extension():
@@ -261,7 +274,7 @@ def people():
 
 
 def look():
-    menu("Settings"); tap("Appearance"); tap("Theme"); tap("Dark", wait=4); shot("dark-settings")
+    settings("Appearance"); tap("Theme"); tap("Dark", wait=4); shot("dark-settings")
     tap("Address bar"); tap("At the top", wait=4); back(); back()
     go("https://en.wikipedia.org/wiki/Mysore", 9); shot("dark-top"); menu("Settings"); shot("dark-top-settings"); back(); shell("input tap 540 200")
 

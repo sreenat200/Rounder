@@ -132,7 +132,7 @@ private fun MainActivity.editTask(old: Task) {
     sheet(if (known) "Edit" else "Schedule") { close ->
         input("Name", name) { name = it }
         if (old.automation.isEmpty()) input("Address", url, InputType.TYPE_TEXT_VARIATION_URI) { url = it }
-        val times = Body(ui, look)
+        val times = Body(ui, look, sides)
         fun showTimes() {
             times.removeAllViews()
             times.row("Time", timeText(at.toLocalTime()), R.drawable.ic_schedule) {

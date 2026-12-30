@@ -21,22 +21,20 @@ abstract class Overlay(val ui: MainActivity, val look: Look) : FrameLayout(ui) {
     abstract fun leave(done: () -> Unit)
 }
 
-/** A full page of the app: a back arrow, a title, and rows. [build] runs again on [refresh]. */
+/** A full page of the app: a back arrow, a large title that shrinks into the top row when scrolled, and rows. [build] runs again on [refresh]. */
 @SuppressLint("ViewConstructor")
-class Screen(ui: MainActivity, title: String, look: Look, private val actions: LinearLayout.(Screen) -> Unit, private val build: Body.(Screen) -> Unit) : Overlay(ui, look) {
+class Screen(ui: MainActivity, private val title: String, look: Look, private val actions: LinearLayout.(Screen) -> Unit, private val build: Body.(Screen) -> Unit) : Overlay(ui, look) {
     private val scroll = ScrollView(ui).apply { isVerticalScrollBarEnabled = false; clipToPadding = false }
     private val buttons = LinearLayout(ui)
+    private val small = ui.label(title, 20f, look.ink, lines = 1).apply { setPadding(dp(8), 0, dp(8), 0); alpha = 0f; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
 
     init {
         setBackgroundColor(look.back)
         val header = LinearLayout(ui).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setPadding(dp(4), dp(4), dp(4), dp(4))
             addView(ui.iconButton(R.drawable.ic_back, "Back", look.ink) { ui.close(this@Screen) })
-            addView(ui.label(title, 21f, look.ink, bold = true, lines = 1).apply {
-                setPadding(dp(8), 0, dp(8), 0)
-                isAccessibilityHeading = true
-            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(small, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(buttons)
         }
         addView(LinearLayout(ui).apply {
@@ -44,6 +42,7 @@ class Screen(ui: MainActivity, title: String, look: Look, private val actions: L
             addView(header, MATCH_PARENT, WRAP_CONTENT)
             addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         })
+        scroll.setOnScrollChangeListener { _, _, y, _, _ -> small.alpha = ((y - dp(48f)) / dp(24f)).coerceIn(0f, 1f) }
         refresh()
     }
 
@@ -52,7 +51,14 @@ class Screen(ui: MainActivity, title: String, look: Look, private val actions: L
         scroll.removeAllViews()
         // Lines of text the width of a tablet are hard to read.
         val width = if (resources.configuration.screenWidthDp > 700) dp(640) else MATCH_PARENT
-        scroll.addView(FrameLayout(ui).apply { addView(Body(ui, look).apply { build(this@Screen); setPadding(0, dp(4), 0, ui.bottomInset + dp(32)) }, LayoutParams(width, WRAP_CONTENT, Gravity.CENTER_HORIZONTAL)) })
+        scroll.addView(FrameLayout(ui).apply { addView(LinearLayout(ui).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(ui.label(title, 28f, look.ink, lines = 2).apply {
+                setPadding(dp(16), dp(34), dp(16), dp(18))
+                isAccessibilityHeading = true
+            })
+            addView(Body(ui, look).apply { build(this@Screen); setPadding(0, 0, 0, ui.bottomInset + dp(32)) })
+        }, LayoutParams(width, WRAP_CONTENT, Gravity.CENTER_HORIZONTAL)) })
         buttons.removeAllViews()
         buttons.actions(this)
         scroll.post { scroll.scrollTo(0, y) }
@@ -76,7 +82,7 @@ class Sheet(ui: MainActivity, title: String?, look: Look, build: Body.(close: ()
     private val panel = LinearLayout(ui).apply {
         orientation = LinearLayout.VERTICAL
         isClickable = true
-        background = rounded(look.card, 0f).apply { val r = context.dp(28f); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
+        background = rounded(look.card, 0f).apply { val r = context.dp(40f); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
     }
     private val shade = View(ui).apply { setBackgroundColor(0x99000000.toInt()); setOnClickListener { ui.close(this@Sheet) }; contentDescription = "Close" }
     private var downY = 0f
@@ -86,11 +92,11 @@ class Sheet(ui: MainActivity, title: String?, look: Look, build: Body.(close: ()
     init {
         addView(shade, MATCH_PARENT, MATCH_PARENT)
         panel.addView(View(ui).apply { background = rounded(look.line, dp(2f)) }, LinearLayout.LayoutParams(dp(36), dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(10); bottomMargin = dp(8) })
-        if (title != null) panel.addView(ui.label(title, 19f, look.ink, bold = true, lines = 2).apply {
-            setPadding(dp(24), dp(10), dp(24), dp(8))
+        if (title != null) panel.addView(ui.label(title, 22f, look.ink, lines = 2).apply {
+            setPadding(dp(24), dp(14), dp(24), dp(12))
             isAccessibilityHeading = true
         })
-        scroll.addView(Body(ui, look).apply { build { ui.close(this@Sheet) }; setPadding(0, 0, 0, ui.bottomInset + dp(16)) })
+        scroll.addView(Body(ui, look, sides = 24).apply { build { ui.close(this@Sheet) }; setPadding(0, 0, 0, ui.bottomInset + dp(16)) })
         panel.addView(scroll, MATCH_PARENT, WRAP_CONTENT)
         val width = if (resources.configuration.screenWidthDp > 700) dp(560) else MATCH_PARENT
         addView(panel, LayoutParams(width, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))

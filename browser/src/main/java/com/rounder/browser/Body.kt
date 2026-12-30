@@ -15,16 +15,16 @@ import android.widget.LinearLayout
 
 /** The rows that every page and sheet of the app is made of. */
 @SuppressLint("ViewConstructor")
-class Body(val ui: MainActivity, val look: Look) : LinearLayout(ui) {
-    private val edge = dp(24)
+class Body(val ui: MainActivity, val look: Look, val sides: Int = 16) : LinearLayout(ui) {
+    private val edge = dp(sides)
 
     init {
         orientation = VERTICAL
     }
 
     fun section(title: String) {
-        addView(ui.label(title, 14f, look.soft, bold = true).apply {
-            setPadding(edge, dp(if (childCount == 0) 8 else 28), edge, dp(6))
+        addView(ui.label(title, 14f, look.soft).apply {
+            setPadding(edge, dp(if (this@Body.childCount == 0) 8 else 28), edge, dp(8))
             isAccessibilityHeading = true
         }, MATCH_PARENT, WRAP_CONTENT)
     }
@@ -43,7 +43,7 @@ class Body(val ui: MainActivity, val look: Look) : LinearLayout(ui) {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(40), dp(88), dp(40), dp(40))
             addView(ui.iconView(icon, look.soft), dp(36), dp(36))
-            addView(ui.label(title, 19f, look.ink, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, dp(18), 0, dp(6)) })
+            addView(ui.label(title, 20f, look.ink).apply { gravity = Gravity.CENTER; setPadding(0, dp(18), 0, dp(6)) })
             addView(ui.label(about, 15f, look.soft).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.15f) })
         }, MATCH_PARENT, WRAP_CONTENT)
     }
@@ -56,14 +56,14 @@ class Body(val ui: MainActivity, val look: Look) : LinearLayout(ui) {
         val ink = if (danger) if (look.isDark) Look.DANGER_DARK else Look.DANGER_LIGHT else look.ink
         val row = LinearLayout(ui).apply {
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(60)
-            setPadding(edge, dp(10), dp(if (end is Toggle || end == null) 24 else 12), dp(10))
-            if (icon != 0) addView(ui.iconView(icon, ink), LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(18) })
-            if (site != null) addView(SiteIcon(ui, look).apply { show(site) }, LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(16) })
+            minimumHeight = dp(56)
+            setPadding(edge, dp(8), if (end is Toggle || end == null) edge else dp(6), dp(8))
+            if (icon != 0) addView(ui.iconView(icon, if (danger) ink else ink.alpha(0.82f)), LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(16) })
+            if (site != null) addView(SiteIcon(ui, look, round = true).apply { show(site) }, LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(16) })
             addView(LinearLayout(ui).apply {
                 orientation = VERTICAL
                 addView(ui.label(title, 16f, ink, lines = if (site != null) 1 else 2))
-                if (!about.isNullOrEmpty()) addView(ui.label(about, 13.5f, look.soft, lines = if (site != null) 1 else 6).apply { setPadding(0, dp(2), 0, 0) })
+                if (!about.isNullOrEmpty()) addView(ui.label(about, 14f, look.soft, lines = if (site != null) 1 else 6).apply { setPadding(0, dp(2), 0, 0) })
             }, LayoutParams(0, WRAP_CONTENT, 1f))
             if (chosen != null) {
                 addView(ui.iconView(R.drawable.ic_check, look.ink).apply { visibility = if (chosen) VISIBLE else INVISIBLE }, LayoutParams(dp(22), dp(22)).apply { marginStart = dp(12) })
@@ -142,8 +142,8 @@ class Body(val ui: MainActivity, val look: Look) : LinearLayout(ui) {
     }
 
     /** A search field with rows under it that follow what is typed. [words] outlives a refresh of the page. */
-    fun search(hint: String, words: Words, rows: Body.(String) -> Unit) {
-        val results = Body(ui, look)
+    fun search(hint: String, words: Words, rows: Body.(String) -> Unit): EditText {
+        val results = Body(ui, look, sides)
         val field = input(hint, words.text) {
             words.text = it
             results.removeAllViews()
@@ -152,12 +152,13 @@ class Body(val ui: MainActivity, val look: Look) : LinearLayout(ui) {
         field.isSingleLine = true
         results.rows(words.text.trim())
         addView(results, MATCH_PARENT, WRAP_CONTENT)
+        return field
     }
 
     class Words(var text: String = "")
 
     fun button(text: String, strong: Boolean = true, onClick: () -> Unit) {
-        addView(ui.pillButton(text, look, strong, onClick), LayoutParams(MATCH_PARENT, dp(50)).apply { setMargins(edge, dp(10), edge, dp(6)) })
+        addView(ui.pillButton(text, look, strong, onClick), LayoutParams(MATCH_PARENT, dp(56)).apply { setMargins(edge, dp(10), edge, dp(6)) })
     }
 
     class Tile(val icon: Int, val name: String, val on: Boolean = false, val enabled: Boolean = true, val action: () -> Unit)

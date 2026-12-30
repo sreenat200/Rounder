@@ -6,6 +6,7 @@ import android.view.View
 import java.io.File
 import java.time.LocalDateTime
 import javax.crypto.KeyGenerator
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,8 +68,19 @@ class ScreensTest {
     private fun tab(url: String, title: String, private: Boolean = false) = Tab(Browser.profile, private).apply { this.url = url; this.title = title }
 
     @Test fun home() {
-        open(); shot("home-first")
+        open(); shot("search-first")
         someData()
+        open(); shot("search")
+        ui.editAddress(); shot("search-typing")
+        ui.closeAllScreens()
+        Browser.prefs.theme = "light"
+        open(); shot("search-light")
+        Browser.prefs.theme = "dark"
+        open(); switchPrivate(); shot("search-private")
+        ui.editAddress(); shot("search-private-typing"); ui.closeAllScreens()
+        switchPrivate()
+        assertEquals(listOf(1, 0), listOf(Browser.tabs.visible(false).size, Browser.tabs.visible(true).size))
+        Browser.prefs.homeStyle = "obsidian"
         open(); shot("home")
         ui.editAddress(); shot("address")
         ui.closeAllScreens()

@@ -7,6 +7,7 @@ import android.annotation.SuppressLint
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.text.InputType
 import android.text.TextUtils
@@ -27,7 +28,7 @@ import android.widget.TextClock
 import android.widget.TextView
 import java.time.LocalTime
 
-/** The start page, with its own row of controls at its foot. It comes in four styles. */
+/** The start page, with its own row of controls at its foot. It comes in six styles. */
 @SuppressLint("ViewConstructor")
 class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
     private val prefs get() = Browser.prefs
@@ -40,6 +41,10 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
     private var mic: Mic? = null
     private var dictation: Dictation? = null
     private var cards: HorizontalScrollView? = null
+    private var sheet: SearchSheet? = null
+
+    /** Whether the page itself goes on behind the gesture line. */
+    val reachesFoot get() = sheet != null
 
     val isDark get() = style.isDark
     var backdrop: Drawable = style.backdrop()
@@ -61,6 +66,9 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         backdrop = style.backdrop()
         removeAllViews()
         cards = null
+        val before = sheet?.scrolled ?: 0
+        sheet = null
+        if (prefs.homeStyle == "search") return search().let { sheet?.scrolled = before }
         val column = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL }
         val middle = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL }
         val foot = when (prefs.homeStyle) {
@@ -83,7 +91,34 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
 
     fun stopListening() = dictation?.stop()
 
-    // The four styles. Each fills the top and the middle, and returns its foot.
+    fun fit() = sheet?.fit()
+
+    /** A large field on a panel, with what was read last under it. */
+    private fun search() {
+        val look = Look.of(tab)
+        addView(row(0, 4, 0).apply {
+            val pill = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), 0, 0, 0) }
+            sessionPill(pill, 0)
+            addView(pill, WRAP_CONTENT, WRAP_CONTENT)
+            addView(android.widget.Space(ui), LinearLayout.LayoutParams(0, 1, 1f))
+            addView(plainTabs(), dp(48), dp(48))
+            addView(plain(dots(), "Menu") { ui.openMenu() }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(8) })
+        }, MATCH_PARENT, WRAP_CONTENT)
+        val panel = SearchSheet(ui, look)
+        sheet = panel
+        val mic = Mic(ui, 24, look.soft, look.ink, look.card, look.soft)
+        panel.field.addView(searchField(if (isPrivate) "Search privately…" else "Search…", 16f, font = Typeface.DEFAULT, ink = look.soft, mic = mic, room = 48), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        ui.privateButton(isPrivate, if (isPrivate) look.ink else look.soft)?.let(panel.field::addView)
+        panel.rows {
+            if (isPrivate) return@rows note(if (Browser.profile.isGuest) "Nothing you do as a guest is kept." else "Pages you open here aren't added to your history.")
+            if (prefs.homeRecent) history(::open)
+            // Something to start from on the first day.
+            if (childCount == 0 && prefs.homeShortcuts) for (one in Shortcuts.of(space)) row(one.name, site = one.url, onHold = { tileMenu(one) }) { open(one.url) }
+        }
+        addView(panel, SearchSheet.place(ui))
+    }
+
+    // The other styles. Each fills the top and the middle, and returns its foot.
 
     private fun obsidian(column: LinearLayout, middle: LinearLayout): View {
         column.addView(row(18, 12, 8).apply {
@@ -189,7 +224,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         } else middle.addView(rule())
         return row(16, 12, 12).apply {
             addView(mono(">", 14f, style.ink, 700))
-            addView(searchField("Search or enter URL", 12.5f, mono = true).apply { setPadding(dp(8), 0, 0, 0) }, LinearLayout.LayoutParams(0, dp(40), 1f))
+            addView(searchField("Search or enter URL", 12.5f, font = Fonts.mono(ui)).apply { setPadding(dp(8), 0, 0, 0) }, LinearLayout.LayoutParams(0, dp(40), 1f))
             addView(bracketed())
             addView(plain(dots(), "Menu") { ui.openMenu() }, dp(40), dp(40))
         }
@@ -384,7 +419,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         return ImageView(ui).apply { setImageBitmap(own); layoutParams = LayoutParams(dp(18), dp(18), Gravity.CENTER) }
     }
 
-    private fun clock(size: Float, pattern: String, pattern12: String = pattern, font: android.graphics.Typeface = Fonts.mono(ui)) = TextClock(ui).apply {
+    private fun clock(size: Float, pattern: String, pattern12: String = pattern, font: Typeface = Fonts.mono(ui)) = TextClock(ui).apply {
         homeStyle(size, style.faint, 400, font)
         format24Hour = pattern
         format12Hour = pattern12
@@ -575,12 +610,14 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
     }
 
     /** The search, with the microphone at its end. Swipe it sideways for the next tab, or up for all of them. */
-    private fun searchField(hint: String, size: Float, mono: Boolean = false, icon: Int = 0, ink: Int = style.faint, centred: Boolean = false) = SwipeArea(ui).apply {
+    private fun searchField(
+        hint: String, size: Float, font: Typeface = Fonts.sans(ui), icon: Int = 0, ink: Int = style.faint, centred: Boolean = false,
+        mic: Mic = Mic(ui, 15, style.soft, style.accent, style.back, style.faint), room: Int = 44,
+    ) = SwipeArea(ui).apply {
         this@Home.hint = hint
-        val label = ui.homeText(hint, size, ink, if (ink == style.ink) 500 else 400, if (mono) Fonts.mono(ui) else Fonts.sans(ui)).apply { gravity = Gravity.CENTER_VERTICAL }
+        val label = ui.homeText(hint, size, ink, if (ink == style.ink) 500 else 400, font).apply { gravity = Gravity.CENTER_VERTICAL; if (font == Typeface.DEFAULT) letterSpacing = 0f }
         words = label
         hintColour = ink
-        val mic = Mic()
         this@Home.mic = mic
         dictation = Dictation(ui, isPrivate, this@Home).apply { attach(mic) }
         clipChildren = false
@@ -598,7 +635,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
                 if (sign != null) addView(sign, place)
                 addView(label, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
             }
-            addView(mic, LinearLayout.LayoutParams(dp(44), MATCH_PARENT))
+            addView(mic, LinearLayout.LayoutParams(dp(room), MATCH_PARENT))
         }, MATCH_PARENT, MATCH_PARENT)
         touchable(this, hint) { ui.editAddress() }
         setOnLongClickListener { ui.addressMenu(); true }
@@ -626,37 +663,6 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
 
     override fun onLoudness(level: Float) { if (mic?.level != null) mic?.level = level }
     override fun onSaid(words: String) { Browser.tabs.current?.load(addressFor(words, searchEngine(prefs))) }
-
-    /** The microphone. A disc grows behind it with the voice, for as long as it is on. */
-    @SuppressLint("ViewConstructor")
-    private inner class Mic : FrameLayout(ui) {
-        private val icon = glyph(R.drawable.home_mic, 15, style.soft)
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private var size = 0f
-        var cancelling = false
-        var level: Float? = null
-            set(value) {
-                field = value
-                icon.imageTintList = ColorStateList.valueOf(if (value == null) style.soft else style.back)
-                invalidate()
-            }
-
-        init {
-            setWillNotDraw(false)
-            contentDescription = "Hold to talk"
-            addView(icon)
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            val target = level?.let { dp(15f) + it * dp(6f) } ?: 0f
-            size += (target - size) * 0.3f
-            if (size > 1f) {
-                paint.color = if (cancelling) style.faint else style.accent
-                canvas.drawCircle(width / 2f, height / 2f, size, paint)
-            }
-            if (kotlin.math.abs(target - size) > 0.5f) postInvalidateOnAnimation()
-        }
-    }
 
     // Shortcuts
 
