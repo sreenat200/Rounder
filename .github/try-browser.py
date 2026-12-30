@@ -159,7 +159,7 @@ def save():
     menu("Save or print"); tap("Keep for offline", wait=15)
     menu("Save or print"); tap("Save as PDF", wait=10)
     shell("svc wifi disable; svc data disable"); time.sleep(2)
-    menu("Offline pages"); shot("offline-list"); tap("Mysore - Wikipedia", wait=6, top=True); shot("offline-page"); swipe(540, 1700, 540, 500); time.sleep(1); shot("offline-lower")
+    menu("Offline pages"); shot("offline-list"); tap("Mysore - Wikipedia", wait=6, top=True); shot("offline-page"); swipe(540, 1700, 540, 500); time.sleep(1); shot("offline-lower"); swipe(540, 700, 540, 1500)
     shell("svc wifi enable; svc data enable"); time.sleep(8)
     menu("Downloads"); shot("downloads"); back()
 

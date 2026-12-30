@@ -32,7 +32,7 @@ class FindBar(private val ui: MainActivity) : LinearLayout(ui) {
         session.finder.displayFlags = GeckoSession.FINDER_DISPLAY_HIGHLIGHT_ALL
         val input = ui.field("Find in page", "", look = look).apply {
             isSingleLine = true
-            background = rounded(look.card, dp(22f))
+            background = rounded(look.raised, dp(24f))
             minHeight = dp(44)
             setPadding(dp(18), 0, dp(12), 0)
             imeOptions = imeOptions or EditorInfo.IME_ACTION_SEARCH
