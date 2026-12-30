@@ -81,8 +81,9 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
             window.__rounderTools = true;
             tools.init({ defaults: { displaySize: 55, transparency: 1 } });
           }
-          // Eruda opens on one of its own panels: console, elements, network, resources, sources or info.
-          tools.show(panel || undefined);
+          // Naming a panel (console, elements, network, resources, sources or info) only chooses it.
+          tools.show();
+          if (panel) tools.show(panel);
         },
       });
       return true;

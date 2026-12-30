@@ -12,6 +12,7 @@
     </style>
     <style name="Theme.Browser.Dialog" parent="android:Theme.Material.Dialog.Alert">
         <item name="android:windowBackground">@drawable/dialog_dark</item>
+        <item name="android:buttonBarButtonStyle">@style/DialogButton</item>
         <item name="android:colorAccent">#FFFFFF</item>
     </style>
     <style name="Theme.Browser.Light" parent="android:Theme.Material.Light.NoActionBar">
@@ -23,6 +24,12 @@
     </style>
     <style name="Theme.Browser.Light.Dialog" parent="android:Theme.Material.Light.Dialog.Alert">
         <item name="android:windowBackground">@drawable/dialog_light</item>
+        <item name="android:buttonBarButtonStyle">@style/DialogButton</item>
         <item name="android:colorAccent">#111114</item>
+    </style>
+    <style name="DialogButton" parent="android:Widget.Material.Button.Borderless.Colored">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:letterSpacing">0</item>
     </style>
 </resources>

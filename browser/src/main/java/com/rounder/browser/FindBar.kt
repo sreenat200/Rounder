@@ -40,7 +40,12 @@ class FindBar(private val ui: MainActivity) : LinearLayout(ui) {
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-                override fun afterTextChanged(s: Editable) = find(0)
+                override fun afterTextChanged(s: Editable) {
+                    // The keyboard changes the text several times a word, and the engine counts one search at a time.
+                    if (s.toString() == searched) return
+                    removeCallbacks(search)
+                    postDelayed(search, 180)
+                }
             })
         }
         this.input = input
@@ -55,22 +60,33 @@ class FindBar(private val ui: MainActivity) : LinearLayout(ui) {
         input.post { ui.getSystemService(InputMethodManager::class.java).showSoftInput(input, 0) }
     }
 
+    private val search = Runnable { find(0) }
+    private var searched = ""
+
     private fun find(flags: Int) {
+        removeCallbacks(search)
         val session = session ?: return
         val words = input?.text.toString()
+        searched = words
         if (words.isEmpty()) {
             session.finder.clear()
             count?.text = ""
             return
         }
         session.finder.find(words, flags).whenDone { result ->
-            if (session === this.session && result != null) count?.text = if (result.found) "${result.current} of ${result.total}" else "None"
+            if (session === this.session && result != null) count?.text = when {
+                !result.found -> "None"
+                result.total <= 0 -> "" // too many to count, or not counted yet
+                else -> "${result.current} of ${result.total}"
+            }
         }
     }
 
     fun close() {
         val session = session ?: return
         this.session = null
+        removeCallbacks(search)
+        searched = ""
         session.finder.clear()
         input?.let { ui.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0) }
         visibility = GONE

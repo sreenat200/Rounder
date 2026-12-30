@@ -450,7 +450,11 @@ class MainActivity : ComponentActivity() {
     }
 
     fun findInPage() = current?.session?.let { find.open(it, Look.of(current)); arrange() } ?: Unit
-    fun onFindClosed() = arrange()
+    fun onFindClosed() {
+        barShown = true // finding scrolls the page, which hides the bar
+        travelled = 0
+        arrange()
+    }
 
     // Things on top
 

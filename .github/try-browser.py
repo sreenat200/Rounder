@@ -123,7 +123,7 @@ def save():
     menu("Save or print"); tap("Keep for offline", wait=15)
     menu("Save or print"); tap("Save as PDF", wait=10)
     shell("svc wifi disable; svc data disable"); time.sleep(2)
-    menu("Offline pages"); shot("offline-list"); tap("Mysore", exact=False, wait=4); shot("offline-page")
+    menu("Offline pages"); shot("offline-list"); tap("Mysore - Wikipedia", wait=5); shot("offline-page")
     shell("svc wifi enable; svc data enable"); time.sleep(8)
     menu("Downloads"); shot("downloads"); back()
 
@@ -162,7 +162,7 @@ def extension():
 
 def tabs():
     go("https://github.com", 8); go("https://www.openstreetmap.org", 8)
-    menu("New private tab", 2); shot("private-start")
+    menu("New private tab", 2) # private pages refuse screenshots
     tap(" tab", exact=False); tap("Tabs"); time.sleep(2); shot("tabs")
     back(); back()
 
@@ -175,14 +175,14 @@ def split():
 
 def youtube():
     go("https://m.youtube.com/watch?v=jNQXAC9IVRw", 14); shot("youtube") # often asks test machines to sign in
-    go("https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4", 14); shot("video")
+    go("https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4", 14); shell("input tap 540 1180"); time.sleep(5); shot("video")
     shell("input keyevent HOME"); time.sleep(4)
     print("SOUND", re.findall(r"state=PlaybackState \{state=\w+", shell("dumpsys media_session"))[:3])
     shell("cmd statusbar expand-notifications"); time.sleep(3); shot("sound-notification", clear=False); shell("cmd statusbar collapse")
 
 
 def ads():
-    go("https://www.speedtest.net", 14); shot("ads"); tap("About this site", wait=3); shot("ads-sheet"); back()
+    go("https://www.theguardian.com/international", 16); shot("ads"); tap("About this site", wait=3); shot("ads-sheet"); back()
 
 
 def remote():
@@ -220,6 +220,29 @@ def film():
     go("https://example.com", 6); shot("filming"); tap("Stop", wait=3); shot("filmed")
 
 
+def password():
+    """A practice sign-in page with public test details."""
+    go("https://the-internet.herokuapp.com/login", 12)
+    for name, words in (("Username", "tomsmith"), ("Password", "SuperSecretPassword!")):
+        tap(name); type_text(words); time.sleep(1)
+    shell("input keyevent ENTER"); time.sleep(6); shot("password-offer")
+    tap("Save", tries=2) if find("Save") else print("PASSWORD no Save button:", [n["text"] for n in nodes() if n.get("text")][:30])
+    go("https://the-internet.herokuapp.com/login", 10); tap("Username", wait=3); shot("password-fill")
+    back(); menu("Passwords"); shot("passwords"); back()
+
+
+def people():
+    menu("Profiles"); tap("Guest", wait=4); shot("guest")
+    go("https://example.com", 6); menu("Bookmarks"); back(); menu("Profiles"); shot("guest-profiles")
+    tap("Leave guest mode", wait=4); shot("back-from-guest")
+
+
+def look():
+    menu("Settings"); tap("Appearance"); tap("Theme"); tap("Dark", wait=4); shot("dark-settings")
+    tap("Address bar"); tap("At the top", wait=4); back(); back()
+    go("https://en.wikipedia.org/wiki/Mysore", 9); shot("dark-top"); menu("Settings"); shot("dark-top-settings"); back(); shell("input tap 540 200")
+
+
 def phone():
     """Restarts the app: tabs come back, and nothing is left on in the background."""
     shell(f"am force-stop {APP}"); time.sleep(1)
@@ -228,7 +251,7 @@ def phone():
     print(re.findall(r"(?:Total frames|Janky frames|\d+th percentile).*", shell(f"dumpsys gfxinfo {APP}"))[:8])
 
 
-STEPS = [start, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, phone]
+STEPS = [start, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, phone]
 
 print(adb("install", "-r", "-g", sys.argv[1], limit=170))
 adb("logcat", "-c")
