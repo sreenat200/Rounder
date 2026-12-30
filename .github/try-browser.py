@@ -165,7 +165,7 @@ def extension():
 def tabs():
     go("https://github.com", 8); go("https://www.openstreetmap.org", 8)
     menu("New private tab", 2) # private pages refuse screenshots
-    tap(" tab", exact=False); tap("Tabs"); time.sleep(2); shot("tabs")
+    tap(next(n["content-desc"] for n in nodes() if re.fullmatch(r"\d+ tabs?", n.get("content-desc", "")))); tap("Tabs"); time.sleep(2); shot("tabs")
     back(); back()
 
 
