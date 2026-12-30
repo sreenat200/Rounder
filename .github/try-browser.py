@@ -21,7 +21,14 @@ def shell(command, limit=45):
     return adb("shell", command, limit=limit)
 
 
-def shot(name):
+def clear_messages():
+    """The emulator's own home screen often stalls, and its message would cover the app."""
+    shell("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
+    time.sleep(0.6)
+
+
+def shot(name, clear=True):
+    if clear: clear_messages()
     data = adb("exec-out", "screencap", "-p", binary=True)
     open(f"shots/{name}.png", "wb").write(data)
     image = Image.open(io.BytesIO(data)).convert("RGB")
@@ -36,7 +43,11 @@ def nodes():
         shell("uiautomator dump /sdcard/ui.xml", limit=40)
         text = adb("exec-out", "cat", "/sdcard/ui.xml")
         if text.startswith("<?xml"):
-            return [n.attrib for n in ET.fromstring(text).iter("node")]
+            found = [n.attrib for n in ET.fromstring(text).iter("node")]
+            if not any("isn't responding" in n.get("text", "") for n in found):
+                return found
+            print("MESSAGE", [n["text"] for n in found if "responding" in n.get("text", "")])
+            clear_messages()
         time.sleep(1)
     return []
 
@@ -118,7 +129,7 @@ def save():
 
 
 def download():
-    go("https://codeload.github.com/StevenBlack/hosts/zip/refs/tags/3.14.0", 6)
+    go("https://codeload.github.com/mozilla/readability/zip/refs/tags/0.5.0", 6)
     shot("download-ask"); tap("Download", wait=2) if find("Download") else tap("DOWNLOAD", wait=2)
     time.sleep(6); menu("Downloads"); shot("download-list"); back()
 
@@ -163,10 +174,11 @@ def split():
 
 
 def youtube():
-    go("https://m.youtube.com/watch?v=jNQXAC9IVRw", 16); shot("youtube")
+    go("https://m.youtube.com/watch?v=jNQXAC9IVRw", 14); shot("youtube") # often asks test machines to sign in
+    go("https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4", 14); shot("video")
     shell("input keyevent HOME"); time.sleep(4)
     print("SOUND", re.findall(r"state=PlaybackState \{state=\w+", shell("dumpsys media_session"))[:3])
-    shell("cmd statusbar expand-notifications"); time.sleep(2); shot("sound-notification"); shell("cmd statusbar collapse")
+    shell("cmd statusbar expand-notifications"); time.sleep(3); shot("sound-notification", clear=False); shell("cmd statusbar collapse")
 
 
 def ads():
@@ -195,7 +207,7 @@ def remote():
 def automation():
     go("https://en.wikipedia.org/wiki/Moon", 8)
     menu("Tools"); tap("Automations"); tap("Record on en.wikipedia.org", wait=2)
-    tap("Natural satellite", exact=False, wait=8) if find("natural satellite", exact=False) else shell("input tap 400 1100")
+    shell("input tap 228 483") # the article's Talk link
     time.sleep(6); shot("recording"); tap("Done", wait=2); shot("automation-name")
     tap("Save", wait=2) if find("Save") else tap("SAVE", wait=2)
     shot("automation"); tap("Run", wait=14); shot("automation-ran")
@@ -212,7 +224,7 @@ def phone():
     """Restarts the app: tabs come back, and nothing is left on in the background."""
     shell(f"am force-stop {APP}"); time.sleep(1)
     print(shell(f"am start -W -n {APP}/.MainActivity")); time.sleep(8); shot("restarted")
-    print("MEMORY", " ".join(re.findall(rf"([\d,]+K): {APP}\S*", shell("dumpsys meminfo", limit=90))[:8]))
+    print("MEMORY", " ".join(dict.fromkeys(re.findall(rf"[\d,]+K: {APP}\S*", shell("dumpsys meminfo", limit=90)))))
     print(re.findall(r"(?:Total frames|Janky frames|\d+th percentile).*", shell(f"dumpsys gfxinfo {APP}"))[:8])
 
 
@@ -237,6 +249,6 @@ for step in [s for s in STEPS if s.__name__ in sys.argv[2:] or "all" in sys.argv
         shell(f"am start -n {APP}/.MainActivity"); time.sleep(2)
 log = adb("logcat", "-d", limit=60)
 open("shots/log.txt", "w").write(log)
-crash = [line for line in log.split("\n") if re.search(r"FATAL EXCEPTION|AndroidRuntime:|Fatal signal|ANR in", line)]
+crash = [line for line in log.split("\n") if re.search(r"FATAL EXCEPTION|E AndroidRuntime:|Fatal signal|ANR in", line)]
 print("\n".join(line[:220] for line in crash[:50]))
 sys.exit(1 if bad or any(APP in line for line in crash) else 0)

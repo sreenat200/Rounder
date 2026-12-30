@@ -59,7 +59,7 @@ class Bar(private val ui: MainActivity) : LinearLayout(ui) {
         count.show(open, look)
         tabs.contentDescription = if (open == 1) "1 tab" else "$open tabs"
         // Without the back or home button the address would touch the edge.
-        setPadding(if (tab?.url.isNullOrEmpty() && !canBack) dp(16) else dp(4), 0, dp(4), 0)
+        setPadding(if (tab?.url.isNullOrEmpty() && !canBack) dp(16) else dp(4), paddingTop, dp(4), paddingBottom)
         capsule.show(tab)
     }
 
