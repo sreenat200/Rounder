@@ -152,9 +152,7 @@ def extension():
 def tabs():
     go("https://github.com", 8); go("https://www.openstreetmap.org", 8)
     menu("New private tab", 2); shot("private-start")
-    tap("Tabs", exact=False) if not find("1 tab") else tap("1 tab")
-    tap("Tabs"); time.sleep(2); shot("tabs")
-    tap("Close tab", exact=False) if False else None
+    tap(" tab", exact=False); tap("Tabs"); time.sleep(2); shot("tabs")
     back(); back()
 
 
@@ -224,7 +222,7 @@ print(adb("install", "-r", "-g", sys.argv[1], limit=170))
 adb("logcat", "-c")
 shell("settings put global hide_error_dialogs 1")
 bad = []
-for step in [s for s in STEPS if s.__name__ in sys.argv[2:] or len(sys.argv) == 2 or s is start]:
+for step in [s for s in STEPS if s.__name__ in sys.argv[2:] or "all" in sys.argv[2:] or len(sys.argv) == 2 or s is start]:
     began = time.time()
     try:
         step()
