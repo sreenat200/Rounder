@@ -17,6 +17,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -683,7 +684,9 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         ui.sheet("Add to $to", Look.of(tab)) { close ->
             var name = ""
             var url = ""
-            input("Site name (e.g. Linear)", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS) { name = it.trim() }
+            input("Site name (e.g. Linear)", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS) { name = it.trim() }.run {
+                post { if (requestFocus()) ui.getSystemService(InputMethodManager::class.java).showSoftInput(this, 0) }
+            }
             input("URL (e.g. linear.app)", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI) { url = it.trim() }
             button("Add shortcut") {
                 val address = if (url.isEmpty()) "" else addressFor(url, SEARCH_ENGINES.first())

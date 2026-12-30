@@ -90,6 +90,7 @@ class MainActivity : ComponentActivity() {
             addView(lock, MATCH_PARENT, MATCH_PARENT)
             addView(foot, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
         }
+        root.foreground = clockShade
         setContentView(root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(Type.systemBars() or Type.displayCutout())
@@ -110,7 +111,7 @@ class MainActivity : ComponentActivity() {
         // The start page is on screen before the engine starts, so opening the app never waits for it.
         root.post { Engine.start(this) }
         if (state == null) root.post { handle(intent) }
-        returnTo?.let { returnTo = null; openSettings(it) }
+        returnTo?.let { returnTo = null; openSettings(); openSettings(it) }
         Icons.work.execute { java.io.File(cacheDir, "uploads").deleteRecursively() }
         if (SyncFile.isOn) SyncFile.sync()
     }
@@ -295,6 +296,27 @@ class MainActivity : ComponentActivity() {
     }
 
     private var behind: Drawable? = null
+
+    /** The shade of a sheet stops under the clock, so the strip there gets a shade of its own. */
+    private val clockShade = object : Drawable() {
+        var shade = 0f
+            set(value) { field = value; invalidateSelf() }
+        private val paint = android.graphics.Paint()
+        override fun draw(canvas: android.graphics.Canvas) {
+            if (shade <= 0f) return
+            paint.color = 0xFF000000.toInt().alpha(shade)
+            canvas.drawRect(0f, 0f, bounds.width().toFloat(), root.paddingTop.toFloat(), paint)
+        }
+        override fun setAlpha(alpha: Int) = Unit
+        override fun setColorFilter(filter: android.graphics.ColorFilter?) = Unit
+        @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+    }
+
+    private fun shadeClock() {
+        val target = if (overlays.lastOrNull() is Sheet) 0.6f else 0f
+        if (clockShade.shade != target) ValueAnimator.ofFloat(clockShade.shade, target).apply { duration = 200; addUpdateListener { clockShade.shade = it.animatedValue as Float } }.start()
+    }
+
     private val onHome get() = home.visibility == View.VISIBLE
 
     /** The start page's own light reaches under the clock and the gesture line; everything else is flat. */
@@ -311,7 +333,8 @@ class MainActivity : ComponentActivity() {
             }
         }
         panes.visibility = if (onHome) View.INVISIBLE else View.VISIBLE
-        val dark = if (homeInSight) home.isDark else look.isDark
+        val dark = overlays.lastOrNull() is Sheet || if (homeInSight) home.isDark else look.isDark
+        shadeClock()
         WindowInsetsControllerCompat(window, root).run {
             isAppearanceLightStatusBars = !dark
             isAppearanceLightNavigationBars = !dark
