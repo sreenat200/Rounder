@@ -30,6 +30,8 @@ def clear_messages():
 def shot(name, clear=True):
     if clear: clear_messages()
     data = adb("exec-out", "screencap", "-p", binary=True)
+    if data[:4] != b"\x89PNG":
+        return print("NO PICTURE", name) # private and guest pages refuse screenshots
     open(f"shots/{name}.png", "wb").write(data)
     image = Image.open(io.BytesIO(data)).convert("RGB")
     image.thumbnail((360, 800))
