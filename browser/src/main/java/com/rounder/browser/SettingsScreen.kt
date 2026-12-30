@@ -185,7 +185,7 @@ fun MainActivity.openSettings(section: String? = null) {
             for (setting in found) setting.show(this, 0)
             if (found.isEmpty()) note("No setting has that name.")
         }
-        if (typing.text.isEmpty()) field.post { if (field.requestFocus()) getSystemService(android.view.inputmethod.InputMethodManager::class.java).showSoftInput(field, 0) }
+        if (typing.text.isEmpty()) field.startTyping()
     }
 }
 

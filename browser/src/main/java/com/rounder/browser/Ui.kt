@@ -22,6 +22,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.ViewOutlineProvider
 import android.view.animation.PathInterpolator
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -103,6 +104,15 @@ fun Context.field(hint: String, text: String, type: Int = InputType.TYPE_CLASS_T
     background = rounded(look.raised, dp(28f))
     minHeight = dp(56)
     setPadding(dp(24), dp(14), dp(24), dp(14))
+}
+
+/** Takes the focus and brings up the keyboard. Android refuses until the field is on screen, so this asks again. */
+fun EditText.startTyping(tries: Int = 12) {
+    post {
+        if (!isAttachedToWindow && tries < 12) return@post
+        val shown = isLaidOut && (hasFocus() || requestFocus()) && context.getSystemService(InputMethodManager::class.java).showSoftInput(this, 0)
+        if (!shown && tries > 0) postDelayed({ startTyping(tries - 1) }, 50)
+    }
 }
 
 fun EditText.blueCursor() {

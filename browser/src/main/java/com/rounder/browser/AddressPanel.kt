@@ -141,8 +141,7 @@ class AddressPanel(ui: MainActivity, private val tab: Tab) : Overlay(ui, Look.of
     override fun enter() {
         alpha = 0f
         animate().alpha(1f).setDuration(120)
-        input.requestFocus()
-        input.post { ui.getSystemService(InputMethodManager::class.java).showSoftInput(input, 0) }
+        input.startTyping()
     }
 
     override fun leave(done: () -> Unit) {

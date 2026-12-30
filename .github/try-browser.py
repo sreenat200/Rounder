@@ -116,6 +116,17 @@ def start():
     shot("start")
 
 
+def typing():
+    """The keyboard comes up with the field, every time."""
+    shown = lambda: "mInputShown=true" in shell("dumpsys input_method")
+    for turn in range(4):
+        tap("Search…", wait=1.5); up = shown(); print("KEYBOARD", turn, up)
+        if turn == 0: shot("keyboard", clear=False)
+        assert up, "the keyboard didn't come up"
+        back(); back()
+    menu("Settings"); tap("Search settings", wait=1.5); type_text("dark"); time.sleep(1); shot("settings-search", clear=False); back(); back()
+
+
 def home():
     go("https://en.wikipedia.org/wiki/Mysore", 10); go("https://www.theguardian.com/", 12)
     go("https://github.com/", 10); tap("Home", wait=2); shot("home")
@@ -287,7 +298,7 @@ def phone():
     print(re.findall(r"(?:Total frames|Janky frames|\d+th percentile).*", shell(f"dumpsys gfxinfo {APP}"))[:8])
 
 
-STEPS = [start, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, phone]
+STEPS = [start, typing, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, phone]
 
 print(adb("install", "-r", "-g", sys.argv[1], limit=170))
 adb("logcat", "-c")
