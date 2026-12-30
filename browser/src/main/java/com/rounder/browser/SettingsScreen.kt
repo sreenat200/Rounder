@@ -66,7 +66,7 @@ private fun MainActivity.allSettings(): List<Setting> = Settings(this).apply {
     link("Default browser", { "Open links from other apps here" }, "default") { askToBeDefault() }
 
     section = "Appearance"
-    pick("Home screen", HomeStyle.STYLES, prefs::homeStyle, "start page style design", mapOf("obsidian" to "Recent cards, shortcuts and a dock", "swiss" to "Cream paper with a greeting. Always light", "arc" to "Pins above a ringed search", "zen" to "Black, with only the last page and the search")) { restyle("Appearance") }
+    pick("Home screen", HomeStyle.STYLES, prefs::homeStyle, "start page style design", mapOf("obsidian" to "Recent cards, shortcuts and a dock", "swiss" to "Cream paper with a greeting. Always light", "arc" to "Pins above a ringed search", "zen" to "Black, with only the last page and the search", "spaces" to "A colour for each list, favourites as icons and your open tabs below")) { restyle("Appearance") }
     pick("Accent colour", HomeStyle.ACCENTS, prefs::accent, "home screen")
     flag("Recent pages on the home screen", null, prefs::homeRecent, "start page continue") { refreshAll() }
     flag("Shortcuts on the home screen", null, prefs::homeShortcuts, "start page tiles") { refreshAll() }

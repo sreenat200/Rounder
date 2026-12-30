@@ -78,8 +78,15 @@ class ScreensTest {
         Browser.prefs.theme = "dark"
         open(); shot("home-private")
         Browser.tabs.open(null, false)
-        for (style in listOf("swiss", "arc", "zen")) { Browser.prefs.homeStyle = style; open(); shot("home-$style") }
+        for (style in listOf("swiss", "arc", "zen", "spaces")) { Browser.prefs.homeStyle = style; open(); shot("home-$style") }
+        for (one in listOf("https://www.bbc.co.uk/news" to "BBC News", "https://en.wikipedia.org/wiki/Hampi" to "Hampi - Wikipedia", "https://github.com/" to "GitHub")) Browser.tabs.add(tab(one.first, one.second), select = false)
+        open(); shot("spaces-personal")
+        for (space in listOf("Work", "Saved")) { Browser.prefs.homeSpace = space; open(); shot("spaces-" + space.lowercase()) }
+        Browser.prefs.homeSpace = "Personal"
+        Browser.prefs.theme = "light"; open(); shot("spaces-light"); Browser.prefs.theme = "dark"
+        Browser.tabs.open(null, true); shot("spaces-private"); Browser.tabs.close(Browser.tabs.current!!)
         Browser.prefs.homeStyle = "obsidian"
+        Browser.tabs.open(null, false)
         open()
         fun find(name: String, view: View = ui.window.decorView): View? = if (view.contentDescription == name) view else (view as? android.view.ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { find(name, group.getChildAt(it)) } }
         (find("Edit") ?: ui.window.decorView.let { root -> ArrayList<View>().also { root.findViewsWithText(it, "Edit", View.FIND_VIEWS_WITH_TEXT) }.first() }).performClick(); shot("home-edit")

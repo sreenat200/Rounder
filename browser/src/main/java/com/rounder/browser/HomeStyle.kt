@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Resources
 import android.graphics.Canvas
 import android.graphics.ColorFilter
+import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PixelFormat
@@ -18,6 +19,7 @@ import android.widget.TextView
 class HomeStyle(
     val back: Int, val surface: Int, val elevated: Int, val hover: Int, val border: Int, val strong: Int,
     val ink: Int, val soft: Int, val faint: Int, val dock: Int, val accent: Int, private val glow: Glow, val isDark: Boolean = true,
+    private val colours: IntArray? = null,
 ) {
     /** A soft light behind everything. Sizes and places are parts of the screen. */
     class Glow(val colour: Int, val width: Float, val height: Float, val y: Float, val end: Float)
@@ -25,10 +27,13 @@ class HomeStyle(
     val accentSoft = accent.alpha(if (accent == VIOLET) 0.16f else 0.14f)
 
     fun backdrop(): Drawable = object : Drawable() {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+        private val fill = Paint(Paint.DITHER_FLAG).apply { color = back }
+        private var shown = 255
 
         override fun onBoundsChange(bounds: android.graphics.Rect) {
             if (bounds.isEmpty) return
+            if (colours != null) fill.shader = LinearGradient(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat(), colours, null, Shader.TileMode.CLAMP)
             paint.shader = RadialGradient(0f, 0f, 1f, intArrayOf(glow.colour, glow.colour and 0xFFFFFF), floatArrayOf(0f, glow.end), Shader.TileMode.CLAMP).apply {
                 setLocalMatrix(Matrix().apply {
                     setScale(glow.width * bounds.width(), glow.height * bounds.height())
@@ -38,25 +43,44 @@ class HomeStyle(
         }
 
         override fun draw(canvas: Canvas) {
-            canvas.drawColor(back)
+            fill.alpha = shown
+            paint.alpha = shown
+            canvas.drawRect(bounds, fill)
             canvas.drawRect(bounds, paint)
         }
 
-        override fun setAlpha(alpha: Int) = Unit
+        override fun setAlpha(alpha: Int) { shown = alpha; invalidateSelf() }
         override fun setColorFilter(filter: ColorFilter?) = Unit
         @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.OPAQUE
     }
 
     companion object {
         private const val VIOLET = 0xFFA78BFA.toInt()
-        val STYLES = listOf("obsidian" to "Obsidian Dock", "swiss" to "Swiss Paper", "arc" to "Thumb Arc", "zen" to "Pure Zen")
+        val STYLES = listOf("obsidian" to "Obsidian Dock", "swiss" to "Swiss Paper", "arc" to "Thumb Arc", "zen" to "Pure Zen", "spaces" to "Colour Spaces")
         val ACCENTS = listOf("#E5E7EB" to "Monochrome Ice", "#6EE7B7" to "Mint Sage", "#60A5FA" to "Soft Cobalt", "#FBBF24" to "Warm Amber", "#F472B6" to "Rose Quartz")
 
         private fun white(part: Float) = (-1).alpha(part)
 
+        /** Every space has colours of its own, so it is known at a glance which one is open. */
+        private fun spaces(name: String, light: Boolean): HomeStyle {
+            fun colours(vararg all: Long) = IntArray(all.size) { (0xFF000000 or all[it]).toInt() }
+            val colours = when (name) {
+                "Private" -> if (light) colours(0xE9E0FA, 0xCDBBF0, 0xB9A3E6) else colours(0x1B1033, 0x3C2470, 0x5A3A96)
+                "Work" -> if (light) colours(0xDDF1F0, 0xBBDDF3, 0xB4C6F2) else colours(0x0C3B4A, 0x155A7D, 0x3A4FA3)
+                Shortcuts.SAVED -> if (light) colours(0xF6EDC4, 0xD3E8C2, 0xB2DCCB) else colours(0x5A4A12, 0x2F5F3A, 0x0F4F4F)
+                else -> if (light) colours(0xFCE0CF, 0xF7C2CC, 0xD8C0F0) else colours(0xA5482F, 0x8E2F5C, 0x43246F)
+            }
+            val ink = if (light) 0xFF1E1826.toInt() else -1
+            return HomeStyle(
+                colours[1], white(if (light) 0.42f else 0.13f), white(if (light) 0.85f else 0.24f), white(if (light) 0.5f else 0.16f), ink.alpha(if (light) 0.08f else 0.1f), ink.alpha(0.16f),
+                ink, ink.alpha(0.8f), ink.alpha(0.68f), white(if (light) 0.62f else 0.17f), ink, Glow(white(if (light) 0.5f else 0.12f), 0.9f, 0.45f, 0.05f, 1f), !light, colours,
+            )
+        }
+
         fun of(prefs: Prefs, isPrivate: Boolean): HomeStyle {
             val accent = runCatching { android.graphics.Color.parseColor(prefs.accent) }.getOrDefault(0xFFE5E7EB.toInt())
             val paper = !Look.now.isDark
+            if (prefs.homeStyle == "spaces") return spaces(if (isPrivate) "Private" else prefs.homeSpace, paper)
             return when {
                 isPrivate && paper -> HomeStyle(0xFFEFEBF5.toInt(), 0xFFE5DFEE.toInt(), 0xFFFAF8FC.toInt(), 0xFFDAD2E8.toInt(), 0x295B21B6, 0x475B21B6, 0xFF1B1526.toInt(), 0xA81B1526.toInt(), 0x701B1526, 0xFFEFEBF5.toInt(), VIOLET, Glow(VIOLET.alpha(0.2f), 0.75f, 0.44f, 0f, 0.75f), false)
                 isPrivate -> HomeStyle(0xFF0E0B14.toInt(), VIOLET.alpha(0.06f), 0xFF171222.toInt(), white(0.085f), VIOLET.alpha(0.14f), VIOLET.alpha(0.24f), 0xFFF5F3FF.toInt(), 0xFFF5F3FF.toInt().alpha(0.64f), 0xFFF5F3FF.toInt().alpha(0.38f), 0xC2161922.toInt(), VIOLET, Glow(VIOLET.alpha(0.2f), 0.75f, 0.44f, 0f, 0.75f))

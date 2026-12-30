@@ -14,6 +14,8 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.TransitionDrawable
 import android.os.Bundle
 import android.os.PersistableBundle
 import android.provider.Settings
@@ -292,13 +294,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var behind: Drawable? = null
     private val onHome get() = home.visibility == View.VISIBLE
 
     /** The start page's own light reaches under the clock and the gesture line; everything else is flat. */
     private fun paintBehind() {
         val look = Look.of(current)
         val homeInSight = onHome && overlays.all { it is Sheet }
-        if (homeInSight) { if (root.background !== home.backdrop) root.background = home.backdrop } else root.setBackgroundColor(look.back)
+        when {
+            !homeInSight -> { behind = null; root.setBackgroundColor(look.back) }
+            behind === home.backdrop -> Unit
+            else -> {
+                val old = behind
+                behind = home.backdrop
+                root.background = if (old != null && home.fades && ValueAnimator.areAnimatorsEnabled()) TransitionDrawable(arrayOf(old, home.backdrop)).apply { startTransition(320) } else home.backdrop
+            }
+        }
         panes.visibility = if (onHome) View.INVISIBLE else View.VISIBLE
         val dark = if (homeInSight) home.isDark else look.isDark
         WindowInsetsControllerCompat(window, root).run {

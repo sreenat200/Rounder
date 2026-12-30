@@ -120,8 +120,9 @@ def home():
     held.wait(); time.sleep(5); shot("mic-released", clear=False); print("MIC AFTER", shell("dumpsys audio | grep -i -A6 'RecordActivityMonitor'")[:500])
     tap("Edit"); tap("Remove Mail"); shot("home-edit", clear=False); tap("Undo"); tap("Done")
     tap("Add a shortcut", wait=2); type_text("Linear"); shot("home-add", clear=False); tap("URL (e.g. linear.app)"); type_text("linear.app"); tap("Add shortcut", wait=2); back() if find("Add shortcut") else None; shot("home-added")
-    for style in ("Swiss Paper", "Thumb Arc", "Pure Zen", "Obsidian Dock"):
+    for style in ("Swiss Paper", "Thumb Arc", "Pure Zen", "Colour Spaces", "Obsidian Dock"):
         menu("Settings"); tap("Appearance"); tap("Home screen"); tap(style, wait=4, top=True); back(); back(1.5); shot("style-" + style.split()[0].lower())
+        if style == "Colour Spaces": swipe(900, 700, 200, 700); time.sleep(1); shot("spaces-work"); swipe(200, 700, 900, 700); time.sleep(1)
     menu("New private tab", 2); shot("home-private")
     shell(f"am force-stop {APP}"); shell(f"am start -n {APP}/.MainActivity"); time.sleep(0.3); shot("opening", clear=False)
 

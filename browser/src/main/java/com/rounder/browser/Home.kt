@@ -66,13 +66,14 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
             "swiss" -> swiss(column, middle)
             "arc" -> arc(column, middle)
             "zen" -> zen(column, middle)
+            "spaces" -> spaces(column, middle)
             else -> obsidian(column, middle)
         }
         val scroll = ScrollView(ui).apply {
             isVerticalScrollBarEnabled = false
             isFillViewport = true
             addView(FrameLayout(ui).apply { addView(middle, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM)) })
-        }
+        }.let { if (prefs.homeStyle == "spaces" && !isPrivate) SideSwipe(ui) { by -> turn(by) }.apply { addView(it) } else it }
         column.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         column.addView(foot, if (prefs.barOnTop) 0 else column.childCount, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(column, LayoutParams(minOf(resources.displayMetrics.widthPixels, dp(600)), MATCH_PARENT, Gravity.CENTER_HORIZONTAL))
@@ -246,6 +247,112 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         }
     }
 
+    private fun spaces(column: LinearLayout, middle: LinearLayout): View {
+        column.addView(row(20, 14, 8).apply {
+            addView(clock(12.5f, "EEEE, d MMMM", font = Fonts.sans(ui)), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(shield(Shield.blocked.let { if (it == 1) "1 tracker" else "$it trackers" }))
+        })
+        sessionPill(column, 6)
+        middle.setPadding(dp(16), dp(24), dp(16), dp(10))
+        middle.addView(row(4, 0, 14).apply {
+            addView(text(if (isPrivate && !Browser.profile.isGuest) "Private" else space, 26f, style.ink, 650).apply { letterSpacing = -0.03f; isAccessibilityHeading = true }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            if (prefs.homeShortcuts) addView(text(if (editing) "Done" else "Edit", 13f, style.soft, 500).apply {
+                gravity = Gravity.CENTER
+                minHeight = dp(40)
+                setPadding(dp(14), 0, dp(4), 0)
+                touchable(this) { editing = !editing; show(tab) }
+            })
+        })
+        if (prefs.homeShortcuts) middle.addView(Bento(ui, dp(8), 4).apply {
+            for ((i, one) in Shortcuts.of(space).take(11).withIndex()) addView(favourite(one, i), ViewGroup.LayoutParams(1, dp(56)))
+            addView(FrameLayout(ui).apply {
+                background = pressable(rounded(0, dp(15f)).apply { setStroke(dp(1), style.strong, dp(3f), dp(3f)) }, style.ink, dp(15f))
+                addView(glyph(R.drawable.home_add, 18, style.soft))
+                touchable(this, "Add a shortcut") { add() }
+            }, ViewGroup.LayoutParams(1, dp(56)))
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(16) })
+        if (prefs.homeRecent) {
+            // What is open comes first; without anything open, what was read last.
+            val open = Browser.tabs.visible(isPrivate).filter { it.url.isNotEmpty() }
+            val visits = if (open.isEmpty() && !isPrivate) Shortcuts.recent() else emptyList()
+            if (open.isNotEmpty() || visits.isNotEmpty()) middle.addView(row(4, 0, 6).apply {
+                addView(text(if (open.isEmpty()) "Recent" else "Open tabs", 12f, style.soft, 500))
+                addView(View(ui).apply { setBackgroundColor(style.strong) }, LinearLayout.LayoutParams(0, dp(1), 1f).apply { marginStart = dp(10); marginEnd = dp(if (open.size > 4) 10 else 0) })
+                if (open.size > 4) addView(text("All ${open.size}", 12f, style.soft, 500).apply { setPadding(0, dp(8), 0, dp(8)); touchable(this, "All ${open.size} tabs") { ui.openTabs() } })
+            })
+            for (one in open.takeLast(4).asReversed()) middle.addView(line(one.name, SiteIcon(ui, Look.of(tab)).apply { show(one.url, one.icon ?: Icons.saved(one.host)) }, "Close " + one.name, { Browser.tabs.close(one) }) { Browser.tabs.select(one) })
+            for (visit in visits) middle.addView(line(titleOf(visit), badge(visit), "Dismiss", { Shortcuts.dismiss(visit); show(tab) }) { open(visit.url) })
+        }
+        return LinearLayout(ui).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(4), dp(16), dp(6))
+            addView(searchField("Search or go…", 15f, icon = 17, ink = style.soft).apply {
+                background = rounded(style.dock, dp(18f), dp(1), style.border)
+                setPadding(dp(16), 0, dp(4), 0)
+            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(54)))
+            addView(row(0, 4, 0).apply {
+                addView(plainTabs(), dp(48), dp(48))
+                addView(row(0, 0, 0).apply {
+                    gravity = Gravity.CENTER
+                    if (!isPrivate) for (name in Shortcuts.SPACES) addView(FrameLayout(ui).apply {
+                        val on = name == space
+                        addView(View(ui).apply { background = rounded(style.ink.alpha(if (on) 1f else 0.34f), dp(4f)) }, LayoutParams(dp(if (on) 22 else 8), dp(8), Gravity.CENTER))
+                        isSelected = on
+                        touchable(this, name) { go(name) }
+                    }, dp(if (name == space) 46 else 40), dp(48))
+                }, LinearLayout.LayoutParams(0, dp(48), 1f))
+                addView(plain(dots(), "Menu") { ui.openMenu() }, dp(48), dp(48))
+            })
+        }
+    }
+
+    private fun plainTabs() = FrameLayout(ui).apply {
+        val inside = tabCount()
+        addView(inside, MATCH_PARENT, MATCH_PARENT)
+        val name = inside.contentDescription
+        inside.contentDescription = null
+        tabsButton(this, name)
+    }
+
+    private fun favourite(one: Shortcut, place: Int) = FrameLayout(ui).apply {
+        background = pressable(rounded(style.surface, dp(15f), dp(1), style.border), style.ink, dp(15f))
+        // Without a name under it, a globe on every tile would say nothing.
+        if (one.icon.isEmpty() && Icons.saved(hostOf(one.url)) == null) addView(text(one.name.take(1).uppercase(), 18f, style.ink, 600), LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
+        else addView(glyph(one).apply { layoutParams = LayoutParams(dp(22), dp(22), Gravity.CENTER) })
+        tooltipText = one.name
+        touchable(this, if (editing) "Remove " + one.name else one.name) { if (editing) remove(one, place) else open(one.url) }
+        setOnLongClickListener { tileMenu(one); true }
+        if (editing) addView(FrameLayout(ui).apply {
+            background = rounded(style.ink, dp(9f))
+            addView(glyph(R.drawable.ic_close, 10, style.back))
+        }, LayoutParams(dp(18), dp(18), Gravity.TOP or Gravity.END).apply { topMargin = dp(5); marginEnd = dp(5) })
+    }
+
+    private fun line(name: String, icon: View, ending: String, end: () -> Unit, action: () -> Unit) = row(0, 0, 0).apply {
+        background = pressable(rounded(style.surface, dp(14f)), style.ink, dp(14f))
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(46)).apply { bottomMargin = dp(6) }
+        addView(icon, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(12); marginEnd = dp(11) })
+        addView(text(name, 14f, style.ink, 500), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(FrameLayout(ui).apply { addView(glyph(R.drawable.ic_close, 14, style.soft)); touchable(this, ending, end) }, dp(44), dp(46))
+        touchable(this, name, action)
+    }
+
+    /** Opens another space, and its colours. */
+    private fun go(name: String) {
+        if (name == space) return
+        prefs.homeSpace = name
+        editing = false
+        fades = true
+        ui.refreshAll()
+        fades = false
+    }
+
+    private fun turn(by: Int) { Shortcuts.SPACES.getOrNull(Shortcuts.SPACES.indexOf(space) + by)?.let(::go) }
+
+    /** Whether the light behind should change slowly, because another space was opened. */
+    var fades = false
+        private set
+
     // Pieces
 
     private fun text(words: CharSequence, size: Float, colour: Int, weight: Int = 400) = ui.homeText(words, size, colour, weight)
@@ -276,8 +383,8 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         return ImageView(ui).apply { setImageBitmap(own); layoutParams = LayoutParams(dp(18), dp(18), Gravity.CENTER) }
     }
 
-    private fun clock(size: Float, pattern: String, pattern12: String = pattern) = TextClock(ui).apply {
-        homeStyle(size, style.faint, 400, Fonts.mono(ui))
+    private fun clock(size: Float, pattern: String, pattern12: String = pattern, font: android.graphics.Typeface = Fonts.mono(ui)) = TextClock(ui).apply {
+        homeStyle(size, style.faint, 400, font)
         format24Hour = pattern
         format12Hour = pattern12
     }
@@ -567,7 +674,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
             if (!isPrivate) row("Open in a private tab", icon = R.drawable.ic_mask) { close(); Browser.tabs.open(one.url, true) }
             row("Remove from $space", icon = R.drawable.ic_trash) { close(); remove(one) }
             row("Add a shortcut", icon = R.drawable.home_add) { close(); add() }
-            if (prefs.homeStyle != "obsidian") for (other in Shortcuts.SPACES - space) row("Show $other", icon = R.drawable.ic_layers) { close(); prefs.homeSpace = other; show(tab) }
+            if (prefs.homeStyle != "obsidian") for (other in Shortcuts.SPACES - space) row("Show $other", icon = R.drawable.ic_layers) { close(); go(other) }
         }
     }
 
@@ -607,17 +714,37 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
     }
 }
 
-/** Tiles in three columns. A child's width is how many columns it takes; every tile in a line is as tall as the tallest. */
+/** Tells when a finger goes sideways across what is inside: 1 for the next, -1 for the one before. */
 @SuppressLint("ViewConstructor")
-private class Bento(ui: MainActivity, private val gap: Int) : ViewGroup(ui) {
+private class SideSwipe(ui: MainActivity, private val turn: (Int) -> Unit) : FrameLayout(ui) {
+    private var x = 0f
+    private var y = 0f
+
+    override fun onInterceptTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) { x = event.x; y = event.y }
+        val dx = event.x - x
+        return event.actionMasked == android.view.MotionEvent.ACTION_MOVE && kotlin.math.abs(dx) > dp(24) && kotlin.math.abs(dx) > 2 * kotlin.math.abs(event.y - y)
+    }
+
+    @SuppressLint("ClickableViewAccessibility") // the dots at the foot do the same
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        val dx = event.x - x
+        if (event.actionMasked == android.view.MotionEvent.ACTION_UP && kotlin.math.abs(dx) > dp(48)) turn(if (dx < 0) 1 else -1)
+        return true
+    }
+}
+
+/** Tiles in columns. A child's width is how many columns it takes; every tile in a line is as tall as the tallest. */
+@SuppressLint("ViewConstructor")
+private class Bento(ui: MainActivity, private val gap: Int, private val columns: Int = 3) : ViewGroup(ui) {
     private class Place(val column: Int, val line: Int, val span: Int)
 
     private fun places(): List<Place> {
         var column = 0
         var line = 0
         return (0 until childCount).map { i ->
-            val span = getChildAt(i).layoutParams.width.coerceIn(1, 3)
-            if (column + span > 3) { column = 0; line++ }
+            val span = getChildAt(i).layoutParams.width.coerceIn(1, columns)
+            if (column + span > columns) { column = 0; line++ }
             Place(column, line, span).also { column += span }
         }
     }
@@ -626,7 +753,7 @@ private class Bento(ui: MainActivity, private val gap: Int) : ViewGroup(ui) {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val all = MeasureSpec.getSize(widthMeasureSpec)
-        val one = (all - paddingLeft - paddingRight - 2 * gap) / 3
+        val one = (all - paddingLeft - paddingRight - (columns - 1) * gap) / columns
         val places = places()
         heights = IntArray((places.lastOrNull()?.line ?: -1) + 1)
         fun width(place: Place) = MeasureSpec.makeMeasureSpec(one * place.span + gap * (place.span - 1), MeasureSpec.EXACTLY)
@@ -640,7 +767,7 @@ private class Bento(ui: MainActivity, private val gap: Int) : ViewGroup(ui) {
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val one = (width - paddingLeft - paddingRight - 2 * gap) / 3
+        val one = (width - paddingLeft - paddingRight - (columns - 1) * gap) / columns
         for ((i, place) in places().withIndex()) {
             val child = getChildAt(i)
             val offset = place.column * (one + gap)

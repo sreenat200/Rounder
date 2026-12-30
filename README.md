@@ -36,7 +36,7 @@ The services are listed in `StreamApp.kt`. Sites run in GeckoView, the engine be
 
 A full browser in the same style and on the same engine, in the `browser` folder. It installs next to Rounder and shares nothing with it.
 
-- **Home:** recent pages, shortcuts in three lists and a dock at the thumb, in four styles. Hold the microphone to speak a search; it listens only while held.
+- **Home:** recent pages, shortcuts in three lists and a dock at the thumb, in five styles. Hold the microphone to speak a search; it listens only while held.
 - **Pages:** tabs with groups and pins, private tabs, split screen, find, reader, translation on the phone, zoom, desktop site, print, PDF, offline pages, developer tools.
 - **Yours:** bookmarks, history, downloads, passwords, cards and addresses locked with a key that stays on the phone, profiles and a guest mode.
 - **Protection:** ad blocker, tracking protection, cookie, pop-up and JavaScript controls, per-site permissions, secure DNS, proxy, Firefox extensions.
