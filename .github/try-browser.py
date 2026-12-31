@@ -290,6 +290,28 @@ def look():
     go("https://en.wikipedia.org/wiki/Mysore", 9); shot("dark-top"); menu("Settings"); shot("dark-top-settings"); back(); shell("input tap 540 200")
 
 
+def foot():
+    """A website's own row of buttons at its foot stays clear of the bar."""
+    import http.server, threading
+    row = lambda name, colour: f"<nav style='position:fixed;left:0;right:0;bottom:0;height:64px;background:{colour};font:24px sans-serif;display:flex;align-items:center;justify-content:space-around'><button onclick='document.title=\"pressed\"'>{name}</button><b>One</b><b>Two</b></nav>"
+    pages = {"/fixed": row("Fixed", "gold"),
+             "/late": f"<script>setTimeout(()=>document.body.insertAdjacentHTML('beforeend',`{row('Late', 'tomato')}`),1500)</script>",
+             "/full": "<div style='position:fixed;inset:0;display:flex;flex-direction:column;background:#cde'><p style='flex:1'>Top</p><p style='background:skyblue;margin:0;padding:20px'>Foot</p></div>"}
+    class Page(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = "<!doctype html><meta name=viewport content='width=device-width'><title>waiting</title><body>" + "<p>Some words to scroll</p>" * 60 + pages.get(self.path, "")
+            self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(body.encode())
+        def log_message(self, *words): pass
+    server = http.server.ThreadingHTTPServer(("0.0.0.0", 8123), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    adb("reverse", "tcp:8123", "tcp:8123")
+    for name in pages:
+        go("http://localhost:8123" + name, 6); shot("foot" + name.replace("/", "-"))
+        if name == "/full": continue
+        swipe(540, 1500, 540, 700); time.sleep(1.5); shot("foot" + name.replace("/", "-") + "-scrolled")
+        swipe(540, 900, 540, 1500); time.sleep(1.5); shot("foot" + name.replace("/", "-") + "-back")
+
+
 def phone():
     """Restarts the app: tabs come back, and nothing is left on in the background."""
     shell(f"am force-stop {APP}"); time.sleep(1)
@@ -298,7 +320,7 @@ def phone():
     print(re.findall(r"(?:Total frames|Janky frames|\d+th percentile).*", shell(f"dumpsys gfxinfo {APP}"))[:8])
 
 
-STEPS = [start, typing, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, phone]
+STEPS = [start, typing, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, phone]
 
 print(adb("install", "-r", "-g", sys.argv[1], limit=170))
 adb("logcat", "-c")
