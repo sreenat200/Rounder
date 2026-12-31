@@ -18,6 +18,7 @@ import android.os.Vibrator
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -226,7 +227,7 @@ class Dictation(private val ui: MainActivity, private val isPrivate: Boolean, pr
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 30_000L)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 30_000L)
         dropVoice()
-        if (Build.VERSION.SDK_INT >= 33 && !needsOwnMicrophone) voice = runCatching {
+        if (Build.VERSION.SDK_INT >= 33 && !needsOwnMicrophone && !Log.isLoggable("RounderBeeps", Log.DEBUG)) voice = runCatching {
             Voice { level -> Browser.main.post { if (this.ears === ears && voice != null) hear.onLoudness(level) } }.also { it.start(request) }
         }.getOrNull()
         Hush.begin(beeps = voice == null)

@@ -468,32 +468,42 @@ def beep():
     assert "android12" in sys.argv or not beeps, "the speech service beeped"
 
 def talk():
-    """Real words, said to the phone while the microphone is held, with a pause in the middle."""
-    import threading
-    shell(f"pm grant {APP} android.permission.RECORD_AUDIO")
+    """The same sentences to both ways of listening, on one phone: the silent one, and the speech service's own."""
     import glob, grpc
+    shell(f"pm grant {APP} android.permission.RECORD_AUDIO")
     proto = glob.glob(os.environ["ANDROID_HOME"] + "/emulator/lib/emulator_controller.proto")[0]
     subprocess.run([sys.executable, "-m", "grpc_tools.protoc", "-I" + os.path.dirname(proto), "--python_out=.", "--grpc_python_out=.", proto], check=True)
     sys.path.insert(0, "."); import emulator_controller_pb2 as pb, emulator_controller_pb2_grpc as rpc
     phone = rpc.EmulatorControllerStub(grpc.insecure_channel("localhost:8554"))
+    lines = ["weather in London", "trains from Mysore to Bangalore", "best coffee shops near me", "how tall is Mount Everest", "cricket score today"]
+    sounds = {}
+    for words in lines:
+        subprocess.run(f'echo "{words}" | python3 -m piper -m en_US-lessac-medium -f say.wav && sox say.wav -r 16000 -c 1 -b 16 -e signed say.raw', shell=True, check=True)
+        sounds[words] = open("say.raw", "rb").read()
     def say(words):
-        subprocess.run(f'espeak-ng -v en-us -s 140 -w say.wav "{words}" && sox say.wav -r 16000 -c 1 -b 16 -e signed say.raw', shell=True, check=True)
-        sound = open("say.raw", "rb").read(); print("TALK says", words, len(sound) / 32000, "s")
+        sound = sounds[words]
         def parts():
             begun = time.time()
             for n, at in enumerate(range(0, len(sound), 9600)):
                 yield pb.AudioPacket(format=pb.AudioFormat(samplingRate=16000, channels=pb.AudioFormat.Mono, format=pb.AudioFormat.AUD_FMT_S16), audio=sound[at:at + 9600])
                 time.sleep(max(0, begun + (n + 1) * .3 - time.time() - .05))
-        try: phone.injectAudio(parts())
-        except grpc.RpcError as wrong: print("TALK rpc", wrong.code(), wrong.details())
-    for turn in range(2):
-        x, y = find("Hold to talk"); held = subprocess.Popen(["adb", "shell", "input", "swipe", str(x), str(y), str(x), str(y), "13000"])
-        time.sleep(1.5); threading.Timer(1.2, lambda t=turn: shot(f"talk-{t}-1", clear=False)).start(); say("weather in London"); time.sleep(2.5); shot(f"talk-{turn}-2", clear=False); say("tomorrow morning"); shot(f"talk-{turn}-3", clear=False)
-        held.wait(); time.sleep(7); shot(f"talk-{turn}-4", clear=False)
-        if not find("Hold to talk"): break
-    print("TALK", [n.get("text") for n in nodes() if n.get("text")][:12]); print("TALK log", [l[-200:] for l in shell("logcat -d").splitlines() if re.search(r"SpeechRecogn|RecognitionService|GoogleTTSRecog|SODA|S3|OnDeviceRecog|googletts", l)][-25:])
-    audio = shell("dumpsys audio"); print("TALK rec", re.findall(r".* rec (?:start|stop|update).*", audio)[-8:])
-    assert not find("Hold to talk"), "nothing was searched for"
+        phone.injectAudio(parts())
+    right = {"DEBUG": 0, "INFO": 0}; first = True
+    for words in [lines[0]] + lines:
+        for way in ("INFO", "DEBUG"):
+            shell(f"setprop log.tag.RounderBeeps {way}")
+            x, y = find("Hold to talk"); held = subprocess.Popen(["adb", "shell", "input", "swipe", str(x), str(y), str(x), str(y), str(int(len(sounds[words]) / 32 + 2600))])
+            time.sleep(1.2); say(words); held.wait(); time.sleep(3.5)
+            heard = None
+            if not find("Hold to talk"):
+                url = next((n for n in nodes() if "duckduckgo" in n.get("text", "")), None)
+                tap("duckduckgo.com", exact=False, wait=2); heard = next((n.get("text") for n in nodes() if "q=" in n.get("text", "")), "?"); heard = re.sub(r".*[?&]q=([^&]*).*", r"\1", heard).replace("+", " ")
+                back(1); back(1); tap("Home", wait=1.5) if find("Home") else None
+            if not first: right[way] += (heard or "").lower() == words.lower()
+            print("TALK", "silent " if way == "INFO" else "beeping", "| said:", words, "| heard:", heard, "| (warming up)" if first else "", flush=True)
+        first = False
+    print("TALK right: silent", right["INFO"], "beeping", right["DEBUG"], "of", len(lines))
+    assert right["INFO"] >= right["DEBUG"] - 1, "the silent way understands less"
 
 
 def viewfinder():
