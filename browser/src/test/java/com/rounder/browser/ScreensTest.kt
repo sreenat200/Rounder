@@ -150,6 +150,21 @@ class ScreensTest {
         assertTrue("$style ${place[1]}", place[1] in 0..620)
     }
 
+    @Test fun listening() {
+        fun every(view: android.view.View): List<android.view.View> = listOf(view) + if (view is android.view.ViewGroup) (0 until view.childCount).flatMap { every(view.getChildAt(it)) } else emptyList()
+        for ((style, _) in HomeStyle.STYLES) {
+            Browser.prefs.homeStyle = style; open()
+            val home = every(ui.window.decorView).filterIsInstance<Home>().first()
+            home.onListening("", false); home.onLoudness(0.8f); shot("mic-$style")
+            if (style == "clock") { home.onListening("filter coffee near Mysore Palace", false); shot("mic-words"); home.onListening("filter", true); shot("mic-cancel") }
+            home.onListening(null, false)
+        }
+        Browser.prefs.homeStyle = "clock"; Browser.prefs.homeClock = false; open(); shot("clock-off")
+        ui.openSettings("Appearance"); shot("clock-off-settings"); ui.closeAllScreens()
+        ui.editAddress(); every(ui.window.decorView).filterIsInstance<AddressPanel>().first().run { onListening("", false); onLoudness(0.8f) }; shot("mic-typing")
+        Browser.prefs.homeClock = true
+    }
+
     @Test fun page() {
         someData()
         open()

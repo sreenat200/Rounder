@@ -38,6 +38,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
     private var words: TextView? = null
     private var hint = ""
     private var mic: Mic? = null
+    private var wave: Wave? = null
     private var dictation: Dictation? = null
     private var cards: HorizontalScrollView? = null
     private var sheet: SearchSheet? = null
@@ -216,14 +217,14 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         controls(column)
         middle.gravity = Gravity.CENTER_HORIZONTAL
         middle.setPadding(dp(16), 0, dp(16), dp(if (low) 0 else 88))
-        middle.addView(clock(18f, "HH:mm", "h:mm", Fonts.app(ui, 300)).apply {
+        if (prefs.homeClock) middle.addView(clock(18f, "HH:mm", "h:mm", Fonts.app(ui, 300)).apply {
             // Its size is part of the drawing, so it doesn't follow the size of text.
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, if (low) 64f else 112f)
             setTextColor(style.ink)
             letterSpacing = -0.055f
             fontFeatureSettings = "tnum"
         }, WRAP_CONTENT, WRAP_CONTENT)
-        middle.addView(clock(18f, "EEEE, d MMMM", font = Fonts.app(ui)).apply { letterSpacing = 0f }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(if (low) 4 else 14) })
+        if (prefs.homeClock) middle.addView(clock(18f, "EEEE, d MMMM", font = Fonts.app(ui)).apply { letterSpacing = 0f }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(if (low) 4 else 14) })
         return upright {
             addView(field(style.field!!, 22), field(22, 14))
             if (prefs.homeShortcuts) addView(icons(tiled = false), MATCH_PARENT, WRAP_CONTENT)
@@ -881,6 +882,9 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         words = label
         hintColour = ink
         this@Home.mic = mic
+        val wave = Wave(ui, style.accent, style.faint)
+        this@Home.wave = wave
+        val beside = LinearLayout.LayoutParams(dp(Wave.WIDTH), MATCH_PARENT).apply { marginStart = dp(8); marginEnd = dp(8) }
         dictation = Dictation(ui, isPrivate, this@Home).apply { attach(mic) }
         clipChildren = false
         addView(LinearLayout(ui).apply {
@@ -893,10 +897,12 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
             if (centred) addView(LinearLayout(ui).apply {
                 gravity = Gravity.CENTER
                 addView(sign, place)
-                addView(label, WRAP_CONTENT, MATCH_PARENT)
+                addView(label, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, 0f))
+                addView(wave, beside)
             }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f)) else {
                 if (sign != null) addView(sign, place)
                 addView(label, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+                addView(wave, beside)
             }
             addView(mic, LinearLayout.LayoutParams(dp(room), MATCH_PARENT))
             if (!centred) addView(scan, LinearLayout.LayoutParams(dp(room), MATCH_PARENT))
@@ -913,6 +919,8 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         val label = this.words ?: return
         mic?.level = if (words == null) null else mic?.level ?: 0f
         mic?.cancelling = cancelling
+        wave?.level = mic?.level
+        wave?.cancelling = cancelling
         label.text = when {
             words == null -> hint
             cancelling -> "Let go to cancel"
@@ -925,7 +933,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         if (words == null && stale) post { if (stale) show(tab) }
     }
 
-    override fun onLoudness(level: Float) { if (mic?.level != null) mic?.level = level }
+    override fun onLoudness(level: Float) { if (mic?.level != null) { mic?.level = level; wave?.level = level } }
     override fun onSaid(words: String) { Browser.tabs.current?.load(addressFor(words, searchEngine(prefs))) }
 
     // Shortcuts

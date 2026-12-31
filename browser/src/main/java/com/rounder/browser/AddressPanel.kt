@@ -54,6 +54,7 @@ class AddressPanel(ui: MainActivity, private val tab: Tab) : Overlay(ui, Look.of
     }
     private val clear = ui.iconButton(R.drawable.ic_close, "Clear", ink) { input.setText("") }
     private val mic = if (own != null) Mic(ui, 24, ink, style.accent, own.back, soft) else Mic(ui, 24, look.soft, look.ink, look.card, look.soft)
+    private val wave = Wave(ui, if (own != null) style.accent else look.ink, soft)
     private val eyes = ui.privateButton(tab.isPrivate, if (own != null && tab.isPrivate) style.accent else if (own != null || tab.isPrivate) ink else soft) { ui.close(this); ui.editAddress() }
     private val lens = ui.iconButton(R.drawable.home_lens, "Scan a QR code", if (own != null) ink else soft) { ui.close(this); ui.openScanner() }.apply { setPadding(0, 0, 0, 0); scaleType = android.widget.ImageView.ScaleType.CENTER }
     private var asked = 0
@@ -62,6 +63,7 @@ class AddressPanel(ui: MainActivity, private val tab: Tab) : Overlay(ui, Look.of
         setWillNotDraw(false)
         Dictation(ui, tab.isPrivate, this).attach(mic)
         panel.field.addView(input, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        panel.field.addView(wave, LinearLayout.LayoutParams(dp(Wave.WIDTH), MATCH_PARENT).apply { marginEnd = dp(8) })
         panel.field.addView(mic, dp(ICON), MATCH_PARENT)
         panel.field.addView(lens, dp(ICON), dp(48))
         eyes?.let { panel.field.addView(it, dp(ICON), dp(48)) }
@@ -89,10 +91,12 @@ class AddressPanel(ui: MainActivity, private val tab: Tab) : Overlay(ui, Look.of
     override fun onListening(words: String?, cancelling: Boolean) {
         mic.level = if (words == null) null else mic.level ?: 0f
         mic.cancelling = cancelling
+        wave.level = mic.level
+        wave.cancelling = cancelling
         input.hint = if (words == null) quiet else if (cancelling) "Let go to cancel" else words.ifEmpty { "Listening…" }
     }
 
-    override fun onLoudness(level: Float) { if (mic.level != null) mic.level = level }
+    override fun onLoudness(level: Float) { if (mic.level != null) { mic.level = level; wave.level = level } }
     override fun onSaid(words: String) = go(words)
 
     private fun go(typed: String) {

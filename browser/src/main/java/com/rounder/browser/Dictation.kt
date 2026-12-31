@@ -5,21 +5,31 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.os.Build
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import androidx.annotation.RequiresApi
+import kotlin.concurrent.thread
 import kotlin.math.abs
+import kotlin.math.log10
+import kotlin.math.sqrt
 
 /**
- * Keeps the phone silent while the microphone is held. Speech services beep when they start and stop listening,
- * which would be heard again after every pause, and they offer no way to turn that off.
+ * Keeps the phone silent while the microphone is held: music would be heard along with the voice. A speech service that
+ * opens the microphone itself also beeps as it starts and stops, as a notification, and offers no way to turn that off.
  */
 object Hush {
     private val app get() = Browser.app
@@ -27,12 +37,18 @@ object Hush {
     private val saved get() = app.getSharedPreferences("hush", Context.MODE_PRIVATE)
     private val over = Runnable { end() }
 
-    fun begin() {
+    /** [beeps] also silences notifications. On many phones that is the ringing too, so it is only done where it has to be. */
+    fun begin(beeps: Boolean) {
         Browser.main.removeCallbacks(over)
+        mute(AudioManager.STREAM_MUSIC)
+        if (beeps && audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) mute(AudioManager.STREAM_NOTIFICATION)
+    }
+
+    private fun mute(stream: Int) {
         // Someone who keeps the sound off themselves finds it off afterwards too.
-        if (saved.getBoolean("on", false) || audio.isStreamMute(AudioManager.STREAM_MUSIC)) return
-        saved.edit().putBoolean("on", true).apply()
-        turn(AudioManager.ADJUST_MUTE)
+        if (saved.getBoolean("$stream", false) || audio.isStreamMute(stream)) return
+        saved.edit().putBoolean("$stream", true).apply()
+        turn(stream, AudioManager.ADJUST_MUTE)
     }
 
     /** The last beep comes a moment after the listening ends. */
@@ -43,12 +59,78 @@ object Hush {
 
     /** Also called as the app starts, in case it was closed by force in the middle. */
     fun end() {
-        if (!saved.getBoolean("on", false)) return
-        turn(AudioManager.ADJUST_UNMUTE)
-        saved.edit().putBoolean("on", false).apply()
+        for (stream in listOf(AudioManager.STREAM_MUSIC, AudioManager.STREAM_NOTIFICATION)) if (saved.getBoolean("$stream", false)) {
+            turn(stream, AudioManager.ADJUST_UNMUTE)
+            saved.edit().remove("$stream").apply()
+        }
     }
 
-    private fun turn(way: Int) { runCatching { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, way, 0) } }
+    private fun turn(stream: Int, way: Int) { runCatching { audio.adjustStreamVolume(stream, way, 0) } }
+}
+
+/**
+ * Records what is said and passes it on to the phone's speech service. A service that opens the microphone itself beeps
+ * as it does so, and again after every pause; one that is given the sound has nothing to beep about.
+ */
+@RequiresApi(33)
+private class Voice(private val loudness: (Float) -> Unit) {
+    private val pipe = ParcelFileDescriptor.createPipe()
+    @Volatile private var on = true
+    /** How often something loud enough to be speech was heard. */
+    @Volatile var loud = 0
+        private set
+
+    @SuppressLint("MissingPermission") // asked for before this
+    private val record = AudioRecord.Builder()
+        .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+        .setAudioFormat(AudioFormat.Builder().setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_IN_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+        .setBufferSizeInBytes(RATE * 2) // a second, so nothing is lost while the service wakes up
+        .build()
+
+    fun start(request: Intent) {
+        record.startRecording()
+        check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+        thread(isDaemon = true, name = "voice") {
+            val part = ByteArray(RATE / 25 * 2) // 40 ms
+            runCatching {
+                ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { out ->
+                    while (on) {
+                        val size = record.read(part, 0, part.size)
+                        if (size <= 0) break
+                        level(part, size).let { if (it > 0.4f) loud++; loudness(it) }
+                        out.write(part, 0, size)
+                    }
+                }
+            }
+            record.release()
+        }
+        request.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, pipe[0])
+            .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+            .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+            .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, RATE)
+            // It goes on for as long as there is sound, however long someone pauses.
+            .putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
+    }
+
+    /** The microphone goes off at once. The service hears the end of what it was given. */
+    fun end() {
+        on = false
+        runCatching { record.stop() }
+    }
+
+    fun close() {
+        end()
+        runCatching { pipe[0].close() }
+    }
+
+    /** From silence, 0, to a clear voice, 1. */
+    private fun level(part: ByteArray, size: Int): Float {
+        var sum = 0.0
+        for (i in 0 until size / 2) { val one = (part[2 * i + 1].toInt() shl 8) or (part[2 * i].toInt() and 0xFF); sum += one.toDouble() * one }
+        return ((20 * log10(sqrt(sum / (size / 2).coerceAtLeast(1)) / 32768 + 1e-6) + 52) / 34).toFloat().coerceIn(0f, 1f)
+    }
+
+    private companion object { const val RATE = 16_000 }
 }
 
 /**
@@ -69,10 +151,10 @@ class Dictation(private val ui: MainActivity, private val isPrivate: Boolean, pr
     private var pausing = false
     private var words = ""
     private var before = "" // what was said before a pause
-    private var request: Intent? = null
+    private var voice: Voice? = null
     private val start = Runnable { begin() }
     private val tooLong = Runnable { finish() }
-    private val again = Runnable { pausing = false; if (holding) request?.let { ears?.startListening(it) } }
+    private val again = Runnable { pausing = false; if (holding) listen() }
 
     /** Makes [button] the thing to hold. */
     @SuppressLint("ClickableViewAccessibility") // performClick explains what to do
@@ -117,12 +199,25 @@ class Dictation(private val ui: MainActivity, private val isPrivate: Boolean, pr
         holding = true
         words = ""
         before = ""
-        ui.window.decorView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        buzz()
         // What is said in a private tab stays on the phone where Android can do that.
         val onPhone = Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(ui)
         val ears = if (isPrivate && onPhone && Build.VERSION.SDK_INT >= 31) SpeechRecognizer.createOnDeviceSpeechRecognizer(ui) else SpeechRecognizer.createSpeechRecognizer(ui)
         this.ears = ears
         ears.setRecognitionListener(Listener(ears))
+        listen()
+        hear.onListening("", false)
+    }
+
+    /** A short shake, also where the phone doesn't shake for touches: here it says that the microphone is on. */
+    private fun buzz() {
+        val shaker = ui.getSystemService(Vibrator::class.java) ?: return
+        val shake = VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE)
+        runCatching { if (Build.VERSION.SDK_INT >= 33) shaker.vibrate(shake, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ACCESSIBILITY)) else shaker.vibrate(shake) }
+    }
+
+    private fun listen() {
+        val ears = ears ?: return
         val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
@@ -130,10 +225,17 @@ class Dictation(private val ui: MainActivity, private val isPrivate: Boolean, pr
             .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, isPrivate)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 30_000L)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 30_000L)
-        this.request = request
-        Hush.begin()
+        dropVoice()
+        if (Build.VERSION.SDK_INT >= 33 && !needsOwnMicrophone) voice = runCatching {
+            Voice { level -> Browser.main.post { if (this.ears === ears && voice != null) hear.onLoudness(level) } }.also { it.start(request) }
+        }.getOrNull()
+        Hush.begin(beeps = voice == null)
         ears.startListening(request)
-        hear.onListening("", false)
+    }
+
+    private fun dropVoice() {
+        if (Build.VERSION.SDK_INT >= 33) voice?.close()
+        voice = null
     }
 
     private fun letGo() {
@@ -141,6 +243,7 @@ class Dictation(private val ui: MainActivity, private val isPrivate: Boolean, pr
         val ears = ears ?: return
         // Between two breaths nothing is listening, so there is nothing to wait for.
         if (pausing) return finish()
+        if (Build.VERSION.SDK_INT >= 33) voice?.end()
         ears.stopListening()
         // The last words take a moment to arrive.
         Browser.main.postDelayed(tooLong, 4000)
@@ -148,6 +251,8 @@ class Dictation(private val ui: MainActivity, private val isPrivate: Boolean, pr
 
     private fun finish() {
         val said = words.trim()
+        // Someone spoke, and the service heard nothing: it may be one that doesn't take what it is given.
+        if (Build.VERSION.SDK_INT >= 33 && said.isEmpty() && (voice?.loud ?: 0) > 12) needsOwnMicrophone = true
         stop()
         if (said.isEmpty()) ui.say("Nothing was heard") else hear.onSaid(said)
     }
@@ -158,6 +263,7 @@ class Dictation(private val ui: MainActivity, private val isPrivate: Boolean, pr
         pausing = false
         holding = false
         cancelling = false
+        dropVoice()
         val ears = ears ?: return
         this.ears = null
         ears.cancel()
@@ -183,8 +289,23 @@ class Dictation(private val ui: MainActivity, private val isPrivate: Boolean, pr
             ended()
         }
 
+        /** A part of what is said is settled, and more may follow. */
+        override fun onSegmentResults(results: Bundle) {
+            if (ears !== mine) return
+            take(results)
+            before = words
+            hear.onListening(words, cancelling)
+            if (!holding) { Browser.main.removeCallbacks(tooLong); Browser.main.postDelayed(tooLong, 700) }
+        }
+
+        override fun onEndOfSegmentedSession() { if (ears === mine) ended() }
+
         override fun onError(error: Int) {
             if (ears !== mine) return
+            if (voice != null && words.isEmpty() && error in NOT_TAKEN) {
+                needsOwnMicrophone = true
+                if (holding) return ended()
+            }
             if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY && holding) return ended()
             if (words.isNotEmpty() || error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) return ended()
             stop()
@@ -201,7 +322,7 @@ class Dictation(private val ui: MainActivity, private val isPrivate: Boolean, pr
             Browser.main.postDelayed(again, 120)
         }
 
-        override fun onRmsChanged(rms: Float) { if (ears === mine) hear.onLoudness((rms / 10f).coerceIn(0f, 1f)) }
+        override fun onRmsChanged(rms: Float) { if (ears === mine && voice == null) hear.onLoudness((rms / 10f).coerceIn(0f, 1f)) }
         override fun onReadyForSpeech(params: Bundle?) = Unit
         override fun onBeginningOfSpeech() = Unit
         override fun onBufferReceived(buffer: ByteArray?) = Unit
@@ -209,8 +330,12 @@ class Dictation(private val ui: MainActivity, private val isPrivate: Boolean, pr
         override fun onEvent(type: Int, params: Bundle?) = Unit
     }
 
-    private companion object {
+    companion object {
+        /** Whether the speech service wants to use the microphone itself, beep and all. Tried again when the app restarts. */
+        var needsOwnMicrophone = false
+        private val NOT_TAKEN = setOf(SpeechRecognizer.ERROR_CLIENT, SpeechRecognizer.ERROR_AUDIO, SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)
+
         /** Long enough to tell a hold from a touch, short enough not to lose the first word. */
-        const val HOLD = 160L
+        private const val HOLD = 160L
     }
 }

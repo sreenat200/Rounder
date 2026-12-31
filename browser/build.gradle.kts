@@ -12,8 +12,8 @@ android {
         applicationId = "com.rounder.browser"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.6.1"
+        versionCode = 9
+        versionName = "1.6.2"
     }
 
     // The browser engine is large, so each phone type gets its own APK.

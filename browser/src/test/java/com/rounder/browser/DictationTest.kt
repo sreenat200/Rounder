@@ -40,6 +40,7 @@ class DictationTest {
         Browser.start(RuntimeEnvironment.getApplication())
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
         ShadowSpeechRecognizer.reset()
+        Dictation.needsOwnMicrophone = false
         val service = ComponentName("speech", "speech.Service")
         shadowOf(RuntimeEnvironment.getApplication().packageManager).run { addServiceIfNotPresent(service); addIntentFilterForService(service, IntentFilter(RecognitionService.SERVICE_INTERFACE)) }
         ui = Robolectric.buildActivity(MainActivity::class.java).setup().get()
@@ -110,6 +111,49 @@ class DictationTest {
         assertTrue("the last beep is still to come", silent())
         pass(900)
         assertFalse(silent())
+    }
+
+    private val request get() = shadowOf(ears).lastRecognizerIntent
+    private fun gives() = request.hasExtra(android.speech.RecognizerIntent.EXTRA_AUDIO_SOURCE)
+    private val shakes get() = shadowOf(ui.getSystemService(android.os.Vibrator::class.java))
+
+    @Test fun `the speech service is given the sound, so it has nothing to beep about`() {
+        touch(MotionEvent.ACTION_DOWN); pass(500)
+        assertTrue(gives())
+        assertEquals(android.speech.RecognizerIntent.EXTRA_AUDIO_SOURCE, request.getStringExtra(android.speech.RecognizerIntent.EXTRA_SEGMENTED_SESSION))
+        val first = ears
+        shadowOf(ears).triggerOnSegmentResults(words("trains to")); pass(3000) // a pause, without starting anew
+        assertTrue(first === ears)
+        shadowOf(ears).triggerOnPartialResults(words("Hampi"))
+        assertTrue(shows("trains to Hampi"))
+        touch(MotionEvent.ACTION_UP)
+        shadowOf(ears).triggerOnSegmentResults(words("Hampi today")); shadowOf(ears).triggerOnEndOfSegmentedSession(); pass(300)
+        assertTrue(Browser.tabs.current!!.url, "trains+to+Hampi+today" in Browser.tabs.current!!.url)
+    }
+
+    @Test fun `a speech service that wants the microphone itself gets it`() {
+        touch(MotionEvent.ACTION_DOWN); pass(500)
+        assertTrue(gives())
+        shadowOf(ears).triggerOnError(SpeechRecognizer.ERROR_CLIENT); pass(500)
+        assertFalse(gives())
+        val audio = ui.getSystemService(android.media.AudioManager::class.java)
+        assertTrue("its beeps are notifications", audio.isStreamMute(android.media.AudioManager.STREAM_NOTIFICATION))
+        shadowOf(ears).triggerOnPartialResults(words("filter coffee"))
+        assertTrue(shows("filter coffee"))
+        touch(MotionEvent.ACTION_UP); pass(4500)
+        assertTrue("filter+coffee" in Browser.tabs.current!!.url)
+        pass(1000)
+        assertFalse(audio.isStreamMute(android.media.AudioManager.STREAM_NOTIFICATION))
+    }
+
+    @Test fun `the phone shakes once as it starts to listen, and a wave shows until it ends`() {
+        val waves = { all().filterIsInstance<Wave>().count { it.visibility == View.VISIBLE } }
+        assertEquals(0, waves())
+        touch(MotionEvent.ACTION_DOWN); pass(200)
+        assertEquals(40L, shakes.milliseconds)
+        assertEquals(1, waves())
+        touch(MotionEvent.ACTION_MOVE, -900f); touch(MotionEvent.ACTION_UP, -900f); pass(300)
+        assertEquals(0, waves())
     }
 
     @Test fun `saying nothing goes nowhere`() {

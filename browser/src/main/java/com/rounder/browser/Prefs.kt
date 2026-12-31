@@ -24,6 +24,7 @@ class Prefs(context: Context) {
     var theme by text("theme", "dark") // system, light, dark
     var homeStyle by text("homeDesign", "clock") // clock, quiet, index, workspace, sky, search, obsidian, swiss, arc, zen, spaces
     var accent by text("accent", "#E5E7EB")
+    var homeClock by flag("homeClock", true)
     var homeRecent by flag("homeRecent", true)
     var homeShortcuts by flag("homeShortcuts", true)
     var homeSpace by text("homeSpace", "Personal")

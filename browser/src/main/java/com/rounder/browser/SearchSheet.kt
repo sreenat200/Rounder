@@ -1,5 +1,6 @@
 package com.rounder.browser
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -91,9 +92,12 @@ class Mic(ui: MainActivity, size: Int, private val soft: Int, private val disc: 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val least = dp(size * 0.5f + 7.5f)
     private var radius = 0f
+    private var since = 0L
+    private val moves = ValueAnimator.areAnimatorsEnabled()
     var cancelling = false
     var level: Float? = null
         set(value) {
+            if (value != null && field == null) since = android.os.SystemClock.uptimeMillis()
             field = value
             icon.imageTintList = android.content.res.ColorStateList.valueOf(if (value == null) soft else over)
             invalidate()
@@ -108,10 +112,71 @@ class Mic(ui: MainActivity, size: Int, private val soft: Int, private val disc: 
     override fun onDraw(canvas: Canvas) {
         val target = level?.let { least + it * dp(6f) } ?: 0f
         radius += (target - radius) * 0.3f
+        // Waves run outwards from under the finger, higher with the voice.
+        val now = level
+        if (now != null && !cancelling && moves) {
+            paint.style = Paint.Style.STROKE
+            paint.color = disc
+            for (n in 0..2) {
+                val way = (android.os.SystemClock.uptimeMillis() - since) / 1800f - n / 3f
+                if (way < 0) continue
+                val part = way % 1f
+                paint.strokeWidth = dp(1.5f) + now * dp(2.5f)
+                paint.alpha = ((1 - part) * (70 + 110 * now)).toInt()
+                canvas.drawCircle(width / 2f, height / 2f, least + part * dp(46f), paint)
+            }
+            paint.style = Paint.Style.FILL
+            postInvalidateOnAnimation()
+        }
         if (radius > 1f) {
             paint.color = if (cancelling) faint else disc
             canvas.drawCircle(width / 2f, height / 2f, radius, paint)
         }
         if (kotlin.math.abs(target - radius) > 0.5f) postInvalidateOnAnimation()
+    }
+}
+
+/** The voice as a row of bars, beside the words while the microphone is held. It takes no room otherwise. */
+@SuppressLint("ViewConstructor")
+class Wave(ui: MainActivity, private val colour: Int, private val faint: Int) : View(ui) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeWidth = dp(3f) }
+    private val moves = ValueAnimator.areAnimatorsEnabled()
+    private var shown = 0f
+    var cancelling = false
+    var level: Float? = null
+        set(value) {
+            field = value
+            visibility = if (value == null) GONE else VISIBLE
+            if (value == null) shown = 0f
+            invalidate()
+        }
+
+    init {
+        visibility = GONE
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val level = level ?: return
+        shown += ((if (cancelling) 0f else level) - shown) * 0.25f
+        val time = if (moves) android.os.SystemClock.uptimeMillis() / 1000f else 0f
+        val tall = minOf(height.toFloat(), dp(34f))
+        paint.color = if (cancelling) faint else colour
+        for (n in 0 until BARS) {
+            val across = (n + 0.5f) / BARS
+            // Low and rolling in silence; every bar has a beat of its own when there is a voice. The ends stay lower.
+            val calm = 0.5f + 0.5f * kotlin.math.sin(time * 5f - n * 0.75f)
+            val beat = 0.5f + 0.5f * kotlin.math.sin(time * (9f + n * 7 % 5) + n * 2.4f)
+            val high = (0.06f + 0.16f * calm + shown * (0.25f + 0.55f * beat)) * (0.45f + 0.55f * kotlin.math.sin(Math.PI.toFloat() * across))
+            val half = tall * high.coerceAtMost(1f) / 2
+            val x = dp(2f) + (width - dp(4f)) * across
+            canvas.drawLine(x, height / 2f - half, x, height / 2f + half, paint)
+        }
+        if (moves || kotlin.math.abs(level - shown) > 0.01f) postInvalidateOnAnimation()
+    }
+
+    companion object {
+        private const val BARS = 13
+        const val WIDTH = 84
     }
 }

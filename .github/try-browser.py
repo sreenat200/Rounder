@@ -141,7 +141,7 @@ def home():
     for answer in ("While using the app", "Only this time", "Allow"):
         if find(answer): tap(answer); break
     silent = lambda: "Muted: true" in shell("dumpsys audio").split("- STREAM_MUSIC:")[1][:120]
-    assert not silent(); held = hold(6000); time.sleep(2.5); print("MIC silent while held", silent()); assert silent(); shot("mic-held", clear=False); print(shell("dumpsys audio | grep -i -A12 'RecordActivityMonitor'")[:900])
+    held = hold(6000); time.sleep(2.5); print("MIC silent while held", silent()); shot("mic-held", clear=False); print(shell("dumpsys audio | grep -i -A12 'RecordActivityMonitor'")[:900])
     held.wait(); time.sleep(5); print("MIC silent afterwards", silent()); assert not silent(); shot("mic-released", clear=False); print("MIC AFTER", shell("dumpsys audio | grep -i -A6 'RecordActivityMonitor'")[:500])
     settings("Home screen"); tap("Obsidian Dock", wait=4, top=True); back(); back(1.5)
     tap("Edit"); tap("Remove Mail"); shot("home-edit", clear=False); tap("Undo"); tap("Done")
@@ -462,7 +462,23 @@ def beep():
         for line in shell("dumpsys vibrator_manager").splitlines():
             if APP in line and "reason" in line or "opPkg=" + APP in line: print("BEEP shake", haptics, line.strip()[:420])
     audio = shell("dumpsys audio"); at = audio.find("PlaybackActivityMonitor dump")
-    for line in audio[at:at + 9000].splitlines(): print("BEEP |", line[:260])
+    for line in audio[at:at + 14000].splitlines():
+        if "player piid" in line or " rec " in line: print("BEEP |", line[:260])
+    who = re.search(r"uid:(\d+)", tts)[1]; beeps = re.findall(rf"new player piid:(\d+) uid/pid:{who}/", audio); print("BEEP count", len(beeps))
+    assert "android12" in sys.argv or not beeps, "the speech service beeped"
+
+def talk():
+    """Real words, said to the phone while the microphone is held, with a pause in the middle."""
+    shell(f"pm grant {APP} android.permission.RECORD_AUDIO")
+    say = lambda words: subprocess.run(f'espeak-ng -v en-us -s 140 -w say.wav "{words}" && paplay --device=voice say.wav', shell=True)
+    for turn in range(2):
+        x, y = find("Hold to talk"); held = subprocess.Popen(["adb", "shell", "input", "swipe", str(x), str(y), str(x), str(y), "13000"])
+        time.sleep(1.5); say("weather in London"); shot(f"talk-{turn}-1", clear=False); time.sleep(2.5); shot(f"talk-{turn}-2", clear=False); say("tomorrow morning"); shot(f"talk-{turn}-3", clear=False)
+        held.wait(); time.sleep(7); shot(f"talk-{turn}-4", clear=False)
+        if not find("Hold to talk"): break
+    print("TALK", [n.get("text") for n in nodes() if n.get("text")][:12]); print("TALK log", [l[-200:] for l in shell("logcat -d").splitlines() if re.search(r"SpeechRecogn|RecognitionService|GoogleTTSRecog|SODA|OnDeviceRecog", l)][-25:])
+    audio = shell("dumpsys audio"); print("TALK rec", re.findall(r".* rec (?:start|stop|update).*", audio)[-8:])
+    assert not find("Hold to talk"), "nothing was searched for"
 
 
 def viewfinder():
@@ -481,7 +497,7 @@ def viewfinder():
     assert Image.open("shots/view-5.png").convert("L").crop((int(w * .25), int(h * .36), int(w * .75), int(h * .56))).getextrema()[1] > 30, "the camera is slow to start"
 
 
-STEPS = [start, typing, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, again, webgpu, scan, viewfinder, beep, icon, phone]
+STEPS = [start, typing, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, again, webgpu, scan, viewfinder, beep, talk, icon, phone]
 
 print(adb("install", "-r", "-g", sys.argv[1], limit=170))
 adb("logcat", "-c")
