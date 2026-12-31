@@ -418,7 +418,7 @@ def scan():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     adb("reverse", "tcp:8127", "tcp:8127")
     segno.make("http://localhost:8127/photo").save("code.png", scale=14, border=4); adb("push", "code.png", "/sdcard/Download/code.png")
-    tap("Scan a QR code", wait=1); shot("scan-camera", clear=False)
+    tap("Scan a QR code", wait=1.6); shot("scan-camera", clear=False)
     for _ in range(12):
         if find("Open", top=True): break
         time.sleep(1)
@@ -428,8 +428,10 @@ def scan():
     if find("Home"): tap("Home", wait=2)
     tap("Scan a QR code", wait=2); shot("scan-ask", clear=False); tap("Don\u2019t allow", wait=2) if find("Don\u2019t allow") else tap("Don't allow", wait=2)
     shot("scan-denied", clear=False); tap("Choose a photo", wait=4); shot("scan-photos", clear=False)
-    if not find("code.png"): tap("Show roots", wait=2); tap("Downloads", wait=3); shot("scan-downloads", clear=False)
-    tap("code.png", wait=4); shot("scan-photo-found", clear=False)
+    # Android's own picker calls it by the day it was taken.
+    tap("Photo taken", exact=False, wait=3)
+    if find("Add", exact=False) and not find("Open", top=True): tap("Add", exact=False, wait=3)
+    shot("scan-photo-found", clear=False)
     tap("Open", wait=5, top=True); shot("scan-photo-opened"); print("SCAN asked", asked); assert "/photo" in asked
     assert seen, "the camera didn't find the code"
 
