@@ -118,6 +118,9 @@ object Engine {
         for (script in listOf("x-western", "x-unicode", "x-devanagari", "x-tamil", "x-kannada", "x-telugu", "x-malayalam", "x-bengali", "ar", "zh-CN", "ja", "ko")) {
             pref("font.minimum-size.$script", prefs.smallestText.takeIf { it > 0 })
         }
+        // Mozilla keeps this off on Android for now, so it takes both. The engine reads them only as it starts.
+        pref("dom.webgpu.enabled", if (prefs.webGpu) true else null)
+        pref("gfx.webgpu.ignore-blocklist", if (prefs.webGpu) true else null)
         applyProxy(prefs)
         PageTools.sendAdSettings()
     }

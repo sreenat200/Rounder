@@ -102,6 +102,14 @@ private fun MainActivity.allSettings(): List<Setting> = Settings(this).apply {
     pick("Videos that start by themselves", listOf("silent" to "Only without sound", "all" to "Allow", "none" to "Never"), prefs::autoplay, "autoplay")
     flag("JavaScript", "Most sites need it", prefs::javascript) { prefs.javascriptExceptions = emptySet() }
     link("JavaScript exceptions", { prefs.javascriptExceptions.size.let { if (it == 0) "None" else "$it" } }) { siteList("JavaScript exceptions", prefs::javascriptExceptions) {} }
+    all += Setting(section, "WebGPU", "graphics gpu ai experimental") { icon ->
+        toggle("WebGPU", "Experimental. Lets websites use the graphics chip directly, for AI and 3D", prefs.webGpu, icon) { on ->
+            fun set() { prefs.webGpu = on; engine(); refreshAll(); say("Restart the browser to finish", "Restart") { restart() } }
+            if (!on) return@toggle set()
+            refreshAll() // it stays off until the answer
+            ask("Turn on WebGPU?", "The makers of the engine keep this off on Android because it isn't finished. Websites may crash, and a harmful one could use a fault in the graphics driver. Turn it on only while you need it, for sites you trust.", "Turn on") { set() }
+        }
+    }
     link("What each site may use", { "The answers you gave" }, "permissions controls") { openPermissions() }
     link("Android's permissions for this app", { null }) { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
 

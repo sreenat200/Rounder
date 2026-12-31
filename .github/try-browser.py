@@ -338,6 +338,46 @@ def first():
     assert not stuck, f"{stuck} of 10 stayed blank"
 
 
+def webgpu():
+    """Off until it is switched on, and then a website can compute and draw with it."""
+    import http.server, threading, urllib.parse
+    reports = []
+    html = b"""<!doctype html><meta name=viewport content='width=device-width'><title>GPU</title><body style='font:20px sans-serif'><pre id=out style='white-space:pre-wrap'></pre><canvas id=c width=256 height=256 style='border:1px solid'></canvas><script>
+    const say = t => { out.textContent += t + '\\n'; return fetch('/report?' + encodeURIComponent(t)) };
+    (async () => { try {
+      await say('gpu ' + !!navigator.gpu); if (!navigator.gpu) return;
+      const a = await navigator.gpu.requestAdapter(); await say('adapter ' + (a ? [a.info.vendor, a.info.architecture, a.info.description, a.info.isFallbackAdapter].join('|') : a)); if (!a) return;
+      await say('f16 ' + a.features.has('shader-f16') + ' buffer ' + a.limits.maxStorageBufferBindingSize);
+      const d = await a.requestDevice(); d.lost.then(l => say('lost ' + l.message)); d.onuncapturederror = e => say('error ' + e.error.message);
+      const code = '@group(0) @binding(0) var<storage,read_write> v: array<u32>; @compute @workgroup_size(4) fn main(@builtin(global_invocation_id) i: vec3u) { v[i.x] = i.x * i.x + 1u; }';
+      const p = d.createComputePipeline({layout:'auto', compute:{module:d.createShaderModule({code})}});
+      const b = d.createBuffer({size:16, usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC}), r = d.createBuffer({size:16, usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
+      const e = d.createCommandEncoder(), q = e.beginComputePass(); q.setPipeline(p); q.setBindGroup(0, d.createBindGroup({layout:p.getBindGroupLayout(0), entries:[{binding:0, resource:{buffer:b}}]})); q.dispatchWorkgroups(1); q.end(); e.copyBufferToBuffer(b,0,r,0,16); d.queue.submit([e.finish()]);
+      await r.mapAsync(GPUMapMode.READ); await say('computed ' + [...new Uint32Array(r.getMappedRange())]);
+      const g = c.getContext('webgpu'), format = navigator.gpu.getPreferredCanvasFormat(); g.configure({device:d, format});
+      const m = d.createShaderModule({code:'@vertex fn v(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { let p = array(vec2f(0,.8), vec2f(-.8,-.8), vec2f(.8,-.8)); return vec4f(p[i],0,1); } @fragment fn f() -> @location(0) vec4f { return vec4f(1,0,0,1); }'});
+      const w = d.createRenderPipeline({layout:'auto', vertex:{module:m}, fragment:{module:m, targets:[{format}]}});
+      const draw = () => { const e = d.createCommandEncoder(), t = e.beginRenderPass({colorAttachments:[{view:g.getCurrentTexture().createView(), clearValue:[0,1,0,1], loadOp:'clear', storeOp:'store'}]}); t.setPipeline(w); t.draw(3); t.end(); d.queue.submit([e.finish()]); requestAnimationFrame(draw) }; draw();
+      await say('drawn');
+    } catch (x) { say('failed ' + x) } })()</script>"""
+    class Page(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path.startswith("/report?"): reports.append(urllib.parse.unquote(self.path[8:])); print("WEBGPU", reports[-1], flush=True)
+            self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(b"" if "report" in self.path else html)
+        def log_message(self, *words): pass
+    server = http.server.ThreadingHTTPServer(("0.0.0.0", 8125), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    adb("reverse", "tcp:8125", "tcp:8125")
+    print("WEBGPU as it comes"); go("http://localhost:8125/", 10)
+    assert reports == ["gpu false"], reports
+    menu("Settings"); tap("Sites", wait=2, top=True); swipe(540, 1700, 540, 900); time.sleep(1)
+    tap("WebGPU", wait=2, top=True); shot("webgpu-ask", clear=False); tap("Turn on", wait=1.5) if find("Turn on") else tap("TURN ON", wait=1.5); shot("webgpu-on", clear=False)
+    before = shell(f"pidof {APP}"); tap("Restart", wait=9); after = shell(f"pidof {APP}"); print("WEBGPU restarted", before, after); shot("webgpu-restarted"); assert after and before != after
+    reports.clear(); print("WEBGPU switched on"); go("http://localhost:8125/?on", 25); shot("webgpu-page")
+    assert "gpu true" in reports, reports
+    print("WEBGPU works" if "drawn" in reports else "WEBGPU no adapter or it failed here", reports)
+
+
 def icon():
     """The app's icon, as the phone itself shows it."""
     shell(f"am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:{APP}"); time.sleep(4); shot("icon-settings")
@@ -352,7 +392,7 @@ def phone():
     print(re.findall(r"(?:Total frames|Janky frames|\d+th percentile).*", shell(f"dumpsys gfxinfo {APP}"))[:8])
 
 
-STEPS = [start, typing, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, icon, phone]
+STEPS = [start, typing, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, webgpu, icon, phone]
 
 print(adb("install", "-r", "-g", sys.argv[1], limit=170))
 adb("logcat", "-c")

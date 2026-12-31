@@ -577,6 +577,16 @@ class MainActivity : ComponentActivity() {
         say("Translate this page?", "Translate") { openTranslate() }
     }
 
+    /** Starts the whole app again, for what the engine only reads as it starts. */
+    fun restart() {
+        tabs.save()
+        // The engine writes its own settings down within a second.
+        root.postDelayed({
+            startActivity(Intent.makeRestartActivityTask(componentName))
+            Runtime.getRuntime().exit(0)
+        }, 1500)
+    }
+
     // Messages
 
     private var message: View? = null

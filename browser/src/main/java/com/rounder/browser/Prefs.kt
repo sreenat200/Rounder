@@ -49,6 +49,7 @@ class Prefs(context: Context) {
     // Sites
     var javascript by flag("javascript", true)
     var javascriptExceptions by hosts("javascriptExceptions")
+    var webGpu by flag("webGpu", false)
     var popups by text("popups", "ask") // ask, block, allow
     var location by flag("location", true)
     var camera by flag("camera", true)
