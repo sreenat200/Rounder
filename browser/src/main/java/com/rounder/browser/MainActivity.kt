@@ -162,6 +162,7 @@ class MainActivity : ComponentActivity() {
         lock.onLeave()
         home.stopListening()
         tabs.save()
+        Browser.store.flush()
         Shield.save()
         if (!isChangingConfigurations) {
             for (tab in shown) tab?.session?.setActive(false)
@@ -221,8 +222,7 @@ class MainActivity : ComponentActivity() {
         home.visibility = if (first?.url.isNullOrEmpty()) View.VISIBLE else View.GONE
         if (onHome) showHome() else home.stopListening()
         // Private pages stay out of screenshots and the list of recent apps.
-        if (first?.isPrivate == true || second?.isPrivate == true) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        keepFromScreenshots()
         lock.onTab(first)
         updateBar()
         showBar()
@@ -454,6 +454,7 @@ class MainActivity : ComponentActivity() {
     // Moving around
 
     fun goBack() {
+        if (lock.covers) { moveTaskToBack(true); return }
         val tab = current
         val over = overlays.lastOrNull()
         when {
@@ -589,6 +590,7 @@ class MainActivity : ComponentActivity() {
     /** Starts the whole app again, for what the engine only reads as it starts. */
     fun restart() {
         tabs.save()
+        Browser.store.flush()
         // The engine writes its own settings down within a second.
         root.postDelayed({
             startActivity(Intent.makeRestartActivityTask(componentName))
@@ -693,6 +695,25 @@ class MainActivity : ComponentActivity() {
         onPermissions = done
         permissions.launch(missing.toTypedArray())
     }
+
+    fun keepFromScreenshots() {
+        val locks = Browser.prefs.lockAll
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!locks)
+        if (current?.isPrivate == true || tabs.beside?.isPrivate == true || locks && Build.VERSION.SDK_INT < 33) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    /** While the browser is locked nothing under the lock takes keys or is read aloud. */
+    fun behindLock(shut: Boolean) {
+        for (i in 0 until root.childCount) root.getChildAt(i).let { view ->
+            if (view === lock) return@let
+            view.importantForAccessibility = if (shut) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            (view as? ViewGroup)?.descendantFocusability = if (shut) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_BEFORE_DESCENDANTS
+        }
+        if (shut) currentFocus?.let { getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0); it.clearFocus() }
+    }
+
+    val hasScreenLock get() = getSystemService(KeyguardManager::class.java).isDeviceSecure
 
     /** Fingerprint, face or PIN. A phone without any of them has nothing to check, so it passes. */
     fun checkOwner(done: (Boolean) -> Unit) {

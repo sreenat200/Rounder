@@ -475,7 +475,7 @@ def talk():
     subprocess.run([sys.executable, "-m", "grpc_tools.protoc", "-I" + os.path.dirname(proto), "--python_out=.", "--grpc_python_out=.", proto], check=True)
     sys.path.insert(0, "."); import emulator_controller_pb2 as pb, emulator_controller_pb2_grpc as rpc
     phone = rpc.EmulatorControllerStub(grpc.insecure_channel("localhost:8554"))
-    lines = ["weather in London", "trains from Mysore to Bangalore", "best coffee shops near me", "how tall is Mount Everest", "cricket score today"]
+    lines = ["weather in London", "trains from Mysore to Bangalore", "best coffee shops near me", "how tall is Mount Everest", "cricket score today", "cheap flights to Singapore", "how to make masala dosa", "football results"]
     sounds = {}
     for words in lines:
         subprocess.run(f'echo "{words}" | python3 -m piper -m en_US-lessac-medium -f say.wav && sox say.wav -r 16000 -c 1 -b 16 -e signed say.raw', shell=True, check=True)
@@ -491,23 +491,29 @@ def talk():
     from urllib.parse import unquote_plus
     adb("root"); time.sleep(4); adb("wait-for-device")
     folder = f"/data/data/{APP}/files"
-    right = {"DEBUG": 0, "INFO": 0}; first = True
-    for words in [lines[0]] + lines:
-        for way in ("INFO", "DEBUG"):
+    ways = ["parts", "whole", "beeping"]; right = dict.fromkeys(ways, 0); first = True
+    def loudness(raw):
+        import array
+        a = array.array("h", raw[:len(raw) // 2 * 2]); return "".join(str(min(9, int((sum(v * v for v in a[k:k + 1600]) / 1600) ** .5 / 300))) for k in range(0, len(a) - 1600, 1600))
+    shell("setprop log.tag.RounderVoice DEBUG")
+    for n, words in enumerate([lines[0]] + lines):
+        for way in ways[n % 3:] + ways[:n % 3]: # none always goes first
             # Each try begins on an empty start page; what was searched for is in the tab it opened.
-            shell(f"am force-stop {APP}"); shell(f"find {folder} -name 'tabs*' -type f -delete"); shell(f"setprop log.tag.RounderBeeps {way}")
+            shell(f"am force-stop {APP}"); shell(f"find {folder} -name 'tabs*' -type f -delete; rm -f {folder}/voice.pcm")
+            shell(f"setprop log.tag.RounderBeeps {'DEBUG' if way == 'beeping' else 'INFO'}; setprop log.tag.RounderWhole {'DEBUG' if way == 'whole' else 'INFO'}")
             shell(f"am start -W -n {APP}/.MainActivity"); time.sleep(2.5)
             place = find("Hold to talk")
-            if not place: shot(f"talk-lost-{len(words)}-{way}"); print("TALK lost", way, words); continue
-            x, y = place; held = subprocess.Popen(["adb", "shell", "input", "swipe", str(x), str(y), str(x), str(y), str(int(len(sounds[words]) / 32 + 2200))])
-            time.sleep(1); say(words); held.wait(); time.sleep(4); shell("input keyevent HOME"); time.sleep(1.5)
+            if not place: shot(f"talk-lost-{n}-{way}"); print("TALK lost", way, words); continue
+            x, y = place; held = subprocess.Popen(["adb", "shell", "input", "swipe", str(x), str(y), str(x), str(y), str(int(len(sounds[words]) / 32 + 1500))])
+            time.sleep(1); say(words); held.wait(); time.sleep(5); shell("input keyevent HOME"); time.sleep(1.5)
             heard = re.findall(r"duckduckgo\.com\\*/\?q=([^&\" ]*)", shell(f"cat $(find {folder} -name 'tabs*' -type f)"))
             heard = unquote_plus(heard[-1]) if heard else None
             if not first: right[way] += (heard or "").lower() == words.lower()
-            print("TALK", "silent " if way == "INFO" else "beeping", "| said:", words, "| heard:", heard, "| (warming up)" if first else "", flush=True)
+            print("TALK", way.ljust(8), "| said:", words, "| heard:", heard, "| (warming up)" if first else "", flush=True)
+            if way != "beeping": print("TALK given", loudness(adb("exec-out", "cat", f"{folder}/voice.pcm", binary=True)), "\nTALK said ", loudness(sounds[words]))
         first = False
-    print("TALK right: silent", right["INFO"], "beeping", right["DEBUG"], "of", len(lines))
-    assert right["INFO"] >= right["DEBUG"] - 1, "the silent way understands less"
+    print("TALK right:", right, "of", len(lines))
+    assert max(right["parts"], right["whole"]) >= right["beeping"] - 1, "the silent way understands less"
 
 
 def viewfinder():

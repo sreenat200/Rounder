@@ -59,7 +59,7 @@ object SyncFile {
                 devices.put(device, JSONObject().put("name", Build.MODEL).put("time", System.currentTimeMillis()).put("tabs", JSONArray(tabs.map { JSONObject().put("url", it.first).put("title", it.second) })))
                 val new = PasswordLock.lock(password, merged.toString().toByteArray())
                 files.openOutputStream(uri, "wt")!!.use { it.write(new) }
-                saved.edit().putLong("last", System.currentTimeMillis()).putString("devices", devices.toString()).apply()
+                saved.edit().putLong("last", System.currentTimeMillis()).putString("devices", Safe.lockText(devices.toString())).apply()
             }.exceptionOrNull()
             busy = false
             val words = when (problem) {
@@ -71,9 +71,15 @@ object SyncFile {
         }
     }
 
+    /** Writes the list of other devices again after [Safe] was switched on or off. */
+    fun keepAgain() {
+        val text = saved.getString("devices", null) ?: return
+        runCatching { saved.edit().putString("devices", Safe.lockText(Safe.openText(text))).apply() }
+    }
+
     /** Tabs open on the other devices, by device name. */
     fun otherTabs(): Map<String, List<Pair<String, String>>> {
-        val devices = JSONObject(saved.getString("devices", "{}")!!)
+        val devices = runCatching { JSONObject(Safe.openText(saved.getString("devices", "{}")!!)) }.getOrDefault(JSONObject())
         return devices.keys().asSequence().filter { it != device }.map { devices.getJSONObject(it) }.sortedByDescending { it.getLong("time") }.associate { one ->
             val tabs = one.getJSONArray("tabs")
             one.getString("name") to (0 until tabs.length()).map { tabs.getJSONObject(it) }.map { it.getString("url") to it.getString("title") }

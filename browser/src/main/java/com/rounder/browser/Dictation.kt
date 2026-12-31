@@ -77,6 +77,7 @@ object Hush {
 private class Voice(private val loudness: (Float) -> Unit) {
     private val pipe = ParcelFileDescriptor.createPipe()
     @Volatile private var on = true
+    @Volatile private var dropped = false
     /** How often something loud enough to be speech was heard. */
     @Volatile var loud = 0
         private set
@@ -95,12 +96,22 @@ private class Voice(private val loudness: (Float) -> Unit) {
             val part = ByteArray(RATE / 25 * 2) // 40 ms
             runCatching {
                 ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { out ->
-                    while (on) {
+                    val copy = if (Log.isLoggable("RounderVoice", Log.DEBUG)) java.io.File(Browser.app.filesDir, "voice.pcm").outputStream() else null
+                    // A finger goes up with the last word, not after it, so a little more is taken.
+                    var more = 6
+                    while (on || !dropped && more-- > 0) {
                         val size = record.read(part, 0, part.size)
                         if (size <= 0) break
                         level(part, size).let { if (it > 0.4f) loud++; loudness(it) }
                         out.write(part, 0, size)
+                        copy?.write(part, 0, size)
                     }
+                    copy?.close()
+                    runCatching { record.stop() }
+                    // Services settle on the last word when it is quiet after it.
+                    part.fill(0)
+                    var quiet = 20
+                    while (!dropped && quiet-- > 0) out.write(part)
                 }
             }
             record.release()
@@ -109,18 +120,19 @@ private class Voice(private val loudness: (Float) -> Unit) {
             .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
             .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
             .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, RATE)
-            // It goes on for as long as there is sound, however long someone pauses.
-            .putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
+        // It goes on for as long as there is sound, however long someone pauses.
+        if (!Log.isLoggable("RounderWhole", Log.DEBUG)) request.putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
     }
 
-    /** The microphone goes off at once. The service hears the end of what it was given. */
+    /** The microphone goes off after a quarter of a second. The service hears the end of what it was given. */
     fun end() {
         on = false
-        runCatching { record.stop() }
     }
 
     fun close() {
+        dropped = true
         end()
+        runCatching { record.stop() }
         runCatching { pipe[0].close() }
     }
 
@@ -244,8 +256,8 @@ class Dictation(private val ui: MainActivity, private val isPrivate: Boolean, pr
         val ears = ears ?: return
         // Between two breaths nothing is listening, so there is nothing to wait for.
         if (pausing) return finish()
-        if (Build.VERSION.SDK_INT >= 33) voice?.end()
-        ears.stopListening()
+        // The end of the sound says that it is over. Told to stop as well, a service leaves out what it hadn't got to yet.
+        if (Build.VERSION.SDK_INT >= 33 && voice != null) voice?.end() else ears.stopListening()
         // The last words take a moment to arrive.
         Browser.main.postDelayed(tooLong, 4000)
     }

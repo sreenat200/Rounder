@@ -43,21 +43,23 @@ fun phoneKey(): SecretKey {
 
 /** Locks data with a password, for a file that leaves the phone. */
 object PasswordLock {
-    private val MARK = "RBS1".toByteArray()
-    private const val ROUNDS = 310_000
+    /** The first files were made with fewer rounds. They are still read, and written the newer way. */
+    private val ROUNDS = mapOf("RBS1" to 310_000, "RBS2" to 600_000)
+    private const val NOW = "RBS2"
 
     fun lock(password: String, plain: ByteArray): ByteArray {
         val salt = ByteArray(16).also(SecureRandom()::nextBytes)
-        return MARK + salt + seal(key(password, salt), plain)
+        return NOW.toByteArray() + salt + seal(key(password, salt, ROUNDS.getValue(NOW)), plain)
     }
 
     fun unlock(password: String, locked: ByteArray): ByteArray {
-        if (locked.size < 20 || !locked.copyOf(4).contentEquals(MARK)) throw GeneralSecurityException("Not a sync file")
-        return unseal(key(password, locked.copyOfRange(4, 20)), locked.copyOfRange(20, locked.size))
+        val rounds = ROUNDS[String(locked.copyOf(4), Charsets.ISO_8859_1)]
+        if (locked.size < 20 || rounds == null) throw GeneralSecurityException("Not a sync file")
+        return unseal(key(password, locked.copyOfRange(4, 20), rounds), locked.copyOfRange(20, locked.size))
     }
 
-    private fun key(password: String, salt: ByteArray): SecretKey {
-        val made = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(password.toCharArray(), salt, ROUNDS, 256))
+    private fun key(password: String, salt: ByteArray, rounds: Int): SecretKey {
+        val made = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(password.toCharArray(), salt, rounds, 256))
         return SecretKeySpec(made.encoded, "AES")
     }
 }

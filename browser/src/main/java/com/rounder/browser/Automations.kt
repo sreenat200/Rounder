@@ -1,6 +1,5 @@
 package com.rounder.browser
 
-import android.util.AtomicFile
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
@@ -32,11 +31,11 @@ class Automation(val id: String, val name: String, val steps: List<Step>)
 
 /** Recording what the person does on a page, and doing it again. */
 object Automations {
-    private val file get() = AtomicFile(File(Browser.folder, "automations"))
+    private val file get() = File(Browser.folder, "automations")
 
     var all: List<Automation>
         get() = runCatching {
-            val saved = JSONArray(String(file.readFully()))
+            val saved = JSONArray(String(Safe.read(file)!!))
             (0 until saved.length()).map { saved.getJSONObject(it) }.map { one ->
                 val steps = one.getJSONArray("steps")
                 Automation(one.getString("id"), one.getString("name"), (0 until steps.length()).map { Step(steps.getJSONObject(it)) })
@@ -44,11 +43,7 @@ object Automations {
         }.getOrDefault(emptyList())
         set(value) {
             val json = JSONArray(value.map { one -> JSONObject().put("id", one.id).put("name", one.name).put("steps", JSONArray(one.steps.map { it.json })) })
-            file.run {
-                val out = startWrite()
-                out.write(json.toString().toByteArray())
-                finishWrite(out)
-            }
+            Safe.write(file, json.toString().toByteArray())
         }
 
     fun save(one: Automation) {

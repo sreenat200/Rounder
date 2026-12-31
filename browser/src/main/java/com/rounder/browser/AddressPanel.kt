@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -13,6 +14,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import java.net.URLEncoder
 import org.json.JSONArray
@@ -21,6 +23,17 @@ import org.mozilla.geckoview.WebRequest
 
 const val SKY_INK = 0xFF2A2140.toInt()
 const val SKY_SOFT = 0xFF6A6080.toInt()
+
+/** How wide the button for the search engine is. */
+private const val SWITCH = 60
+
+/** In its own colours, or a magnifying glass for one that has no logo here. */
+fun ImageView.showEngine(one: SearchEngine, ink: Int) {
+    setImageResource(if (one.logo != 0) one.logo else R.drawable.ic_search)
+    imageTintList = if (one.logo != 0) null else android.content.res.ColorStateList.valueOf(ink)
+}
+
+private fun LinearLayout.icon() = getChildAt(0) as? ImageView
 
 /** Rows that lie straight on the start page. */
 fun skyLook(style: HomeStyle) = Look(style.back, style.surface, style.elevated, style.ink, style.soft, style.strong, style.isDark)
@@ -36,13 +49,13 @@ class AddressPanel(ui: MainActivity, private val tab: Tab) : Overlay(ui, Look.of
     private val ink = own?.ink ?: look.ink
     private val soft = own?.soft ?: look.soft
     private val address = if (tab.url.startsWith("file:")) "" else tab.url
-    private val quiet = if (tab.isPrivate) "Search privately" + (if (own != null) "" else "…") else if (own != null) "Search or enter address" else "Search…"
+    private val quiet get() = if (tab.isPrivate) "Search privately" + (if (own != null) "" else "…") else "Search " + searchEngine(Browser.prefs).name
     private val input = EditText(ui).apply {
         setText(address)
         hint = quiet
         contentDescription = "Search or type an address"
         typeface = Fonts.app(ui, own?.weight ?: 500)
-        textSize = if (own != null) ui.fitting(quiet, 18f, typeface, minOf(resources.displayMetrics.widthPixels, dp(640)) - dp(2 * 18 + 24 + 9 + 4 + 3 * ICON)) else 16f
+        textSize = if (own != null) ui.fitting("Search DuckDuckGo", 18f, typeface, minOf(resources.displayMetrics.widthPixels, dp(640)) - dp(2 * 18 + 10 + SWITCH + 9 + 4 + 3 * ICON)) else 16f
         setTextColor(ink)
         setHintTextColor(soft)
         blueCursor()
@@ -59,10 +72,26 @@ class AddressPanel(ui: MainActivity, private val tab: Tab) : Overlay(ui, Look.of
     private val eyes = ui.privateButton(tab.isPrivate, if (own != null && tab.isPrivate) style.accent else if (own != null || tab.isPrivate) ink else soft) { ui.close(this); ui.editAddress() }
     private val lens = ui.iconButton(R.drawable.home_lens, "Scan a QR code", if (own != null) ink else soft) { ui.close(this); ui.openScanner() }.apply { setPadding(0, 0, 0, 0); scaleType = android.widget.ImageView.ScaleType.CENTER }
     private var asked = 0
+    private var choosing = false
+
+    /** Which search engine is asked. A tap lists the others. */
+    private val logo = ImageView(ui)
+    private val turn = ui.iconView(R.drawable.ic_chevron, soft).apply { rotation = 90f }
+    private val engine = LinearLayout(ui).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        background = pressable(null, ink, dp(20f))
+        isFocusable = true
+        setPadding(dp(8), 0, 0, 0)
+        addView(logo, dp(22), dp(22))
+        addView(turn, LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginStart = dp(3) })
+        setOnClickListener { choosing = !choosing; suggest(input.text.toString()) }
+    }
 
     init {
         setWillNotDraw(false)
         Dictation(ui, tab.isPrivate, this).attach(mic)
+        panel.field.setPadding(dp(10), 0, panel.field.paddingRight, 0)
+        panel.field.addView(engine, LinearLayout.LayoutParams(dp(SWITCH - 6), dp(40)).apply { marginEnd = dp(6) })
         panel.field.addView(input, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         panel.field.addView(wave, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { marginEnd = dp(8) })
         panel.field.addView(mic, dp(ICON), MATCH_PARENT)
@@ -73,7 +102,7 @@ class AddressPanel(ui: MainActivity, private val tab: Tab) : Overlay(ui, Look.of
         input.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable) = suggest(s.toString())
+            override fun afterTextChanged(s: Editable) { choosing = false; suggest(s.toString()) }
         })
         input.setOnEditorActionListener { _, action, key ->
             if (action == EditorInfo.IME_ACTION_SEARCH || key?.keyCode == KeyEvent.KEYCODE_ENTER && key.action == KeyEvent.ACTION_DOWN) go(input.text.toString())
@@ -115,6 +144,8 @@ class AddressPanel(ui: MainActivity, private val tab: Tab) : Overlay(ui, Look.of
         lens.visibility = mic.visibility
         eyes?.visibility = mic.visibility
         val turn = ++asked
+        showEngine()
+        if (choosing) return show(engines())
         val untouched = typed == address
         val rows = mutableListOf<Body.() -> Unit>()
         if (untouched || typed.isBlank()) {
@@ -138,6 +169,25 @@ class AddressPanel(ui: MainActivity, private val tab: Tab) : Overlay(ui, Look.of
         if (Browser.prefs.suggestions && !tab.isPrivate && typed.length in 2..80 && "://" !in typed) postDelayed({
             if (turn == asked) searches(typed) { words -> if (turn == asked) show(words.take(5).map { found(it, typed) } + rows) }
         }, 160)
+    }
+
+    private fun showEngine() {
+        val now = searchEngine(Browser.prefs)
+        logo.showEngine(now, ink)
+        engine.contentDescription = "Search engine: ${now.name}. Change"
+        if (mic.level == null) input.hint = quiet
+        turn.animate().rotation(if (choosing) 270f else 90f).setDuration(150)
+    }
+
+    private fun engines(): List<Body.() -> Unit> = listOf {
+        val prefs = Browser.prefs
+        val now = searchEngine(prefs)
+        fun use(id: String) { prefs.search = id; choosing = false; suggest(input.text.toString()) }
+        for (one in SEARCH_ENGINES) row(one.name, icon = one.logo, chosen = one.id == now.id) { use(one.id) }.icon()?.showEngine(one, look.ink)
+        val own = prefs.customSearch.takeIf { "%s" in it }
+        row("Your own", own?.let(::siteOf) ?: "Add any other search engine", R.drawable.ic_search, chosen = now.id == "custom") {
+            if (own != null && now.id != "custom") use("custom") else ui.askOwnEngine { if ("%s" in prefs.customSearch) use("custom") }
+        }
     }
 
     /** What was typed stays light, so the eye goes to what differs. */

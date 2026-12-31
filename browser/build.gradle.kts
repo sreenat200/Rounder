@@ -12,8 +12,8 @@ android {
         applicationId = "com.rounder.browser"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "1.6.2"
+        versionCode = 10
+        versionName = "1.7"
     }
 
     // The browser engine is large, so each phone type gets its own APK.
@@ -54,6 +54,7 @@ android {
 
     packaging {
         jniLibs.useLegacyPackaging = true // compress the engine: about half the download size
+        jniLibs.excludes += "**/libcrashtools.so" // Mozilla's tool for reading crash files; nothing here or in the engine loads it
     }
 
     testOptions {

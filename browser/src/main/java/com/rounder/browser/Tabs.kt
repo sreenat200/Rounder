@@ -2,7 +2,6 @@ package com.rounder.browser
 
 import android.app.ActivityManager
 import android.content.Context
-import android.util.AtomicFile
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
@@ -30,7 +29,8 @@ class Tabs(private val file: File?, private val profile: Profile) {
     val canReopen get() = closed.isNotEmpty()
 
     init {
-        if (file != null && Browser.prefs.keepTabs) runCatching { restore(JSONObject(String(AtomicFile(file).readFully()))) }
+        val file = file
+        if (file != null && Browser.prefs.keepTabs) runCatching { Safe.read(file)?.let { restore(JSONObject(String(it))) } }
     }
 
     fun visible(isPrivate: Boolean) = all.filter { it.isPrivate == isPrivate }.sortedByDescending { it.pinned }
@@ -147,13 +147,7 @@ class Tabs(private val file: File?, private val profile: Profile) {
             .put("current", kept.indexOf(current))
             .put("tabs", JSONArray(kept.map { it.toJson() }))
             .put("groups", JSONArray(groups.map { JSONObject().put("id", it.id).put("name", it.name).put("colour", it.colour) }))
-        runCatching {
-            AtomicFile(file).run {
-                val out = startWrite()
-                out.write(json.toString().toByteArray())
-                finishWrite(out)
-            }
-        }
+        runCatching { Safe.write(file, json.toString().toByteArray()) }
     }
 
     private fun restore(json: JSONObject) {

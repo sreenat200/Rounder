@@ -44,7 +44,7 @@ fun MainActivity.openPasswords() {
         screen.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: android.view.View) = Unit
             override fun onViewDetachedFromWindow(v: android.view.View) {
-                if (Browser.tabs.current?.isPrivate != true) window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                keepFromScreenshots()
             }
         })
     }

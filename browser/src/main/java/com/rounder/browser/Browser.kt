@@ -76,6 +76,8 @@ object Browser {
         app = context.applicationContext
         prefs = Prefs(app)
         Look.choose(app, prefs)
+        // If the app was ended just after the setting changed, the other copy is still there.
+        for (one in profiles) if (prefs.encrypt) { if (lockedStore(one).exists() && app.getDatabasePath(plainStore(one)).exists()) app.deleteDatabase(plainStore(one)) } else lockedStore(one).delete()
         open(profiles.firstOrNull { it.id == prefs.profile } ?: profiles.first())
         store.downloadsInterrupted()
         Hush.end()
@@ -89,10 +91,53 @@ object Browser {
 
     private fun open(next: Profile) {
         profile = next
-        store = Store(app, if (next.isGuest) null else "store-" + next.id.ifEmpty { "main" })
-        val store = store
+        store = storeOf(next)
         vault = if (next.isGuest) null else Vault(File(folder, "vault"), { kind, key -> store.noteRemoved(kind, key) }) { this.key() }
         tabs = Tabs(if (next.isGuest) null else File(folder, "tabs"), next)
+    }
+
+    private fun plainStore(profile: Profile) = "store-" + profile.id.ifEmpty { "main" }
+    private fun lockedStore(profile: Profile) = File(folder(profile).apply { mkdirs() }, "store")
+
+    private fun storeOf(profile: Profile) = when {
+        profile.isGuest -> Store(app, null)
+        prefs.encrypt -> Store(app, null, lockedStore(profile))
+        else -> Store(app, plainStore(profile))
+    }
+
+    /**
+     * Locks what is remembered in every profile, or opens it again. The new copy is written and read back first, then
+     * the setting changes, and only then the old copy goes. False if something went wrong; then all is as it was.
+     */
+    fun encrypt(on: Boolean): Boolean {
+        if (prefs.encrypt == on) return true
+        val people = profiles
+        store.flush()
+        val moved = runCatching {
+            for (one in people) {
+                val old = if (one.id == profile.id && !profile.isGuest) store else storeOf(one)
+                val all = old.everything()
+                if (old !== store) old.close()
+                if (on) {
+                    Safe.write(lockedStore(one), all, locked = true)
+                    check(Safe.read(lockedStore(one)).contentEquals(all))
+                } else {
+                    app.deleteDatabase(plainStore(one))
+                    Store(app, plainStore(one)).run { fill(all); check(everything().contentEquals(all)); close() }
+                }
+            }
+        }.isSuccess
+        if (!moved) return false
+        val open = store.takeUnless { profile.isGuest }
+        prefs.setEncrypt(on)
+        if (open != null) { store = storeOf(profile); open.close() }
+        for (one in people) if (on) app.deleteDatabase(plainStore(one)) else lockedStore(one).delete()
+        // The rest is small: each file is read as it was and written as it should be now.
+        for (one in people) for (name in listOf("tabs", "automations")) File(folder(one), name).let { file -> runCatching { Safe.read(file)?.let { Safe.write(file, it) } } }
+        Icons.clear() // under their websites' names; they come back by themselves
+        app.cacheDir.listFiles { file -> file.name.startsWith("tab-") }?.forEach { file -> runCatching { Safe.read(file)?.let { Safe.write(file, it) } } }
+        SyncFile.keepAgain()
+        return true
     }
 
     fun switchTo(next: Profile) {

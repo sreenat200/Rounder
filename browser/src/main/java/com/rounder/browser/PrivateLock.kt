@@ -3,37 +3,48 @@ package com.rounder.browser
 import android.annotation.SuppressLint
 import android.os.SystemClock
 import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 
-/** Covers private tabs after the app was left, until the phone has checked who is there. */
+/** Covers private tabs, or the whole browser, after the app was left, until the phone has checked who is there. */
 @SuppressLint("ViewConstructor")
 class PrivateLock(private val ui: MainActivity) : FrameLayout(ui) {
     var isAsking = false
-    private var locked = false
-    private var leftAt = 0L
+    private val whole get() = Browser.prefs.lockAll
+    private val look = if (whole) Look.now else Look.PRIVATE
+    private val title = ui.label("Private tabs are locked", 20f, look.ink, bold = true).apply { setPadding(0, dp(18), 0, dp(24)) }
+    private val other = ui.pillButton("Go to ordinary tabs", look, false) {
+        Browser.tabs.run { visible(false).firstOrNull()?.let(::select) ?: open(null, false) }
+    }
+    /** Nothing behind it can be used or read aloud. */
+    val covers get() = visibility == VISIBLE && whole
 
     init {
-        setBackgroundColor(Look.PRIVATE.back)
+        setBackgroundColor(look.back)
         isClickable = true
         visibility = GONE
+        translationZ = dp(100f) // also above pages of settings and sheets, which open later
         addView(LinearLayout(ui).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            addView(ui.iconView(R.drawable.ic_mask, Look.PRIVATE.ink), dp(36), dp(36))
-            addView(ui.label("Private tabs are locked", 20f, Look.PRIVATE.ink, bold = true).apply { setPadding(0, dp(18), 0, dp(24)) })
-            addView(ui.pillButton("Unlock", Look.PRIVATE, true) { ask() }, dp(200), dp(50))
-            addView(ui.pillButton("Go to ordinary tabs", Look.PRIVATE, false) {
-                Browser.tabs.run { visible(false).firstOrNull()?.let(::select) ?: open(null, false) }
-            }, LinearLayout.LayoutParams(dp(200), dp(50)).apply { topMargin = dp(12) })
+            addView(ui.iconView(if (whole) R.drawable.ic_lock else R.drawable.ic_mask, look.ink), dp(36), dp(36))
+            addView(title)
+            addView(ui.pillButton("Unlock", look, true) { ask() }, dp(200), dp(50))
+            addView(other, LinearLayout.LayoutParams(dp(200), dp(50)).apply { topMargin = dp(12) })
         }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
     }
 
     private fun ask() = ui.checkOwner { if (it) { locked = false; onTab(Browser.tabs.current) } }
 
     fun onEnter() {
-        if (!isAsking && leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > 5_000 && Browser.prefs.lockPrivate && Browser.tabs.visible(true).isNotEmpty()) locked = true
+        val away = leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > 5_000
+        if (!isAsking && (whole && (fresh || away) || away && Browser.prefs.lockPrivate && Browser.tabs.visible(true).isNotEmpty())) locked = true
+        val asks = locked && whole && !isAsking
+        fresh = false
         onTab(Browser.tabs.current)
+        if (asks) post { if (locked && !isAsking) ask() }
     }
 
     fun onLeave() {
@@ -41,6 +52,23 @@ class PrivateLock(private val ui: MainActivity) : FrameLayout(ui) {
     }
 
     fun onTab(tab: Tab?) {
-        visibility = if (locked && Browser.prefs.lockPrivate && tab?.isPrivate == true) VISIBLE else GONE
+        title.text = if (whole) "The browser is locked" else "Private tabs are locked"
+        other.visibility = if (whole) GONE else VISIBLE
+        val shut = locked && (whole || Browser.prefs.lockPrivate && tab?.isPrivate == true)
+        val was = covers
+        visibility = if (shut) VISIBLE else GONE
+        if (was != covers) ui.behindLock(covers)
+    }
+
+    /** What outlives the screen: it is made anew when the look changes, and nobody has left then. */
+    companion object {
+        private var fresh = true
+        private var locked = false
+        private var leftAt = 0L
+
+        /** The person who switches a lock on is the one who may be here. */
+        fun justChecked() { fresh = false; locked = false }
+
+        internal fun startAgain() { fresh = true; locked = false; leftAt = 0 }
     }
 }

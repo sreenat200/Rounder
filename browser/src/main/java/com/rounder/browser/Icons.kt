@@ -18,7 +18,7 @@ object Icons {
 
     fun saved(host: String): Bitmap? {
         if (host.isEmpty()) return null
-        return recent[host] ?: File(folder, host).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }?.also { recent.put(host, it) }
+        return recent[host] ?: runCatching { Safe.read(File(folder, Safe.nameFor(host)))?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } }.getOrNull()?.also { recent.put(host, it) }
     }
 
     fun fetch(tab: Tab, url: String) {
@@ -30,7 +30,7 @@ object Icons {
             if (response.statusCode != 200) return@whenDone body.close()
             work.execute {
                 val image = runCatching { body.use { decode(it.readUpTo(500_000)) } }.getOrNull() ?: return@execute
-                if (!tab.isPrivate) runCatching { File(folder, host).outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+                if (!tab.isPrivate) runCatching { Safe.write(File(folder, Safe.nameFor(host)), java.io.ByteArrayOutputStream().also { image.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()) }
                 Browser.main.post {
                     if (!tab.isPrivate) recent.put(host, image)
                     if (tab.host == host) {

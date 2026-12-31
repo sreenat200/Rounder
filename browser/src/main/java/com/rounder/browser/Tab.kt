@@ -164,7 +164,7 @@ class Tab(val profile: Profile, val isPrivate: Boolean) {
         if (isPrivate) return
         val file = pictureFile
         Icons.work.execute {
-            val saved = BitmapFactory.decodeFile(file.path) ?: return@execute
+            val saved = runCatching { Safe.read(file)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } }.getOrNull() ?: return@execute
             Browser.main.post { if (picture.get() == null) picture = SoftReference(saved); done(saved) }
         }
     }
@@ -176,7 +176,7 @@ class Tab(val profile: Profile, val isPrivate: Boolean) {
         val file = pictureFile
         Icons.work.execute {
             @Suppress("DEPRECATION") // the replacement needs Android 11
-            runCatching { file.outputStream().use { new.compress(Bitmap.CompressFormat.WEBP, 70, it) } }
+            runCatching { Safe.write(file, java.io.ByteArrayOutputStream().also { new.compress(Bitmap.CompressFormat.WEBP, 70, it) }.toByteArray()) }
         }
     }
 

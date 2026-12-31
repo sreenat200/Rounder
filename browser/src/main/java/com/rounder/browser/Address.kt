@@ -2,17 +2,17 @@ package com.rounder.browser
 
 import java.net.URLEncoder
 
-class SearchEngine(val id: String, val name: String, private val address: String) {
+class SearchEngine(val id: String, val name: String, private val address: String, val logo: Int = 0) {
     fun find(words: String) = address.replace("%s", URLEncoder.encode(words, "UTF-8"))
 }
 
 val SEARCH_ENGINES = listOf(
-    SearchEngine("duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q=%s"),
-    SearchEngine("google", "Google", "https://www.google.com/search?q=%s"),
-    SearchEngine("bing", "Bing", "https://www.bing.com/search?q=%s"),
-    SearchEngine("brave", "Brave Search", "https://search.brave.com/search?q=%s"),
-    SearchEngine("ecosia", "Ecosia", "https://www.ecosia.org/search?q=%s"),
-    SearchEngine("startpage", "Startpage", "https://www.startpage.com/do/search?q=%s"),
+    SearchEngine("duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q=%s", R.drawable.logo_duckduckgo),
+    SearchEngine("google", "Google", "https://www.google.com/search?q=%s", R.drawable.logo_google),
+    SearchEngine("bing", "Bing", "https://www.bing.com/search?q=%s", R.drawable.logo_bing),
+    SearchEngine("brave", "Brave", "https://search.brave.com/search?q=%s", R.drawable.logo_brave),
+    SearchEngine("ecosia", "Ecosia", "https://www.ecosia.org/search?q=%s", R.drawable.logo_ecosia),
+    SearchEngine("startpage", "Startpage", "https://www.startpage.com/do/search?q=%s", R.drawable.logo_startpage),
 )
 
 fun searchEngine(prefs: Prefs): SearchEngine =

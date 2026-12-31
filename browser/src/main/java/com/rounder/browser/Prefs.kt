@@ -47,6 +47,14 @@ class Prefs(context: Context) {
     var lockPrivate by flag("lockPrivate", false)
     var clearOnExit by flag("clearOnExit", false)
 
+    // Security
+    var highSecurity by flag("highSecurity", false)
+    var beforeHigh by text("beforeHigh", "{}")
+    var lockAll by flag("lockAll", false)
+    val encrypt get() = saved.getBoolean("encrypt", false)
+    /** Only [Browser.encrypt] calls this: what is kept has to change with it. */
+    fun setEncrypt(on: Boolean) = saved.edit(commit = true) { putBoolean("encrypt", on) }
+
     // Sites
     var javascript by flag("javascript", true)
     var javascriptExceptions by hosts("javascriptExceptions")
@@ -92,12 +100,14 @@ class Prefs(context: Context) {
         saved.edit { putString(SITE_ZOOM, all.toString()) }
     }
 
-    /** Back to how the app came. Profiles aren't a preference, so they stay. */
+    /** Back to how the app came. Profiles aren't a preference, so they stay, and so does how files are kept. */
     fun reset() {
         val keep = profiles to profile
+        val locked = encrypt
         saved.edit(commit = true) { clear() }
         profiles = keep.first
         profile = keep.second
+        setEncrypt(locked)
     }
 
     private fun flag(key: String, default: Boolean) = value({ getBoolean(key, default) }, { putBoolean(key, it) })

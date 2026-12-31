@@ -42,6 +42,7 @@ object Engine {
             .automaticFontSizeAdjustment(false)
             .fontSizeFactor(prefs.textSize / 100f)
             .remoteDebuggingEnabled(prefs.usbDebugging)
+            .isolatedProcessEnabled(prefs.highSecurity) // pages in a process that Android lets do almost nothing
             .build()
         val runtime = GeckoRuntime.create(context, settings)
         this.runtime = runtime
@@ -121,6 +122,14 @@ object Engine {
         // Mozilla keeps this off on Android for now, so it takes both. The engine reads them only as it starts.
         pref("dom.webgpu.enabled", if (prefs.webGpu) true else null)
         pref("gfx.webgpu.ignore-blocklist", if (prefs.webGpu) true else null)
+        // The engine's own checks are good; these also refuse what is allowed for the sake of old servers.
+        val high = prefs.highSecurity
+        for (old in listOf("aes_128_sha", "aes_256_sha", "aes_128_gcm_sha256", "aes_256_gcm_sha384")) pref("security.ssl3.rsa_$old", if (high) false else null) // no forward secrecy
+        pref("security.ssl.require_safe_negotiation", if (high) true else null)
+        pref("security.tls.enable_0rtt_data", if (high) false else null) // could be sent again by someone listening
+        pref("security.cert_pinning.enforcement_level", if (high) 2 else null)
+        pref("media.peerconnection.ice.default_address_only", if (high) true else null) // calls don't give other addresses away
+        runtime.settings.setFingerprintingProtection(high)
         applyProxy(prefs)
         PageTools.sendAdSettings()
     }

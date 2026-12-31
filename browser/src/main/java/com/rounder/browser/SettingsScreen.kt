@@ -16,6 +16,7 @@ private val SECTIONS = listOf(
     Triple("General", "Search, start page, tabs", R.drawable.ic_settings),
     Triple("Appearance", "Theme, address bar, text", R.drawable.ic_type),
     Triple("Privacy", "Ads, trackers, cookies", R.drawable.ic_shield),
+    Triple("Security", "High security, encryption, lock", R.drawable.ic_lock),
     Triple("Sites", "Camera, location, pop-ups", R.drawable.ic_globe),
     Triple("Connection", "Secure DNS, proxy, data saver", R.drawable.ic_server),
     Triple("Accessibility", "Zoom, contrast, motion", R.drawable.ic_accessibility),
@@ -45,10 +46,7 @@ private class Settings(val ui: MainActivity) {
 private fun MainActivity.allSettings(): List<Setting> = Settings(this).apply {
     section = "General"
     pick("Search engine", SEARCH_ENGINES.map { it.id to it.name } + ("custom" to "Your own"), prefs::search, "google duckduckgo bing") {
-        if (prefs.search == "custom") askText("Your own search engine", "Address with %s where the words go", prefs.customSearch.ifEmpty { "https://" }, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI) {
-            if (isWeb(it) && "%s" in it) prefs.customSearch = it else say("The address needs %s in it. DuckDuckGo is used until then")
-            refreshAll()
-        }
+        if (prefs.search == "custom") askOwnEngine { refreshAll() }
     }
     flag("Search suggestions", "Sends what you type to DuckDuckGo, without cookies. Never from private tabs", prefs::suggestions)
     link("Home page", { prefs.home.ifEmpty { "Start page" } }, "start homepage") {
@@ -87,13 +85,40 @@ private fun MainActivity.allSettings(): List<Setting> = Settings(this).apply {
     link("Sites that may show ads", { prefs.adsAllowed.size.let { if (it == 0) "None" else "$it" } }, "ad blocker exceptions") { siteList("Sites that may show ads", prefs::adsAllowed) { PageTools.sendAdSettings() } }
     pick("Tracking protection", listOf("standard" to "Standard", "strict" to "Strict", "off" to "Off"), prefs::tracking, "trackers", mapOf("standard" to "Blocks known trackers without breaking sites", "strict" to "Blocks more. Some sites may not work", "off" to "Sites can follow you")) { engine() }
     pick("Cookies", listOf("separate" to "Keep each site's apart", "own" to "Only from the site you visit", "none" to "Block all", "all" to "Allow all"), prefs::cookies, "third party", mapOf("separate" to "Recommended. Sign-ins work, following you doesn't", "none" to "You won't be able to sign in to sites")) { engine() }
-    pick("Secure connections", listOf("always" to "Always", "private" to "Only in private tabs", "off" to "When a site offers it"), prefs::httpsOnly, "https only") { engine() }
     flag("Tell sites not to sell my data", "Sends the Global Privacy Control signal", prefs::doNotSell, "do not track") { engine() }
-    flag("Lock private tabs", "Asks for your fingerprint, face or PIN when you come back", prefs::lockPrivate, "incognito")
     flag("Clear data when I leave", "History, cookies and files, when the app is closed", prefs::clearOnExit)
     link("Clear data now", { null }, "browsing history cookies cache delete") { openClear() }
     link("Passwords and autofill", { null }, "cards addresses payment") { openPasswords() }
 
+    section = "Security"
+    all += Setting(section, "High security", "strict protection encryption safe") { icon ->
+        toggle("High security", "The strictest protection at once. A few older sites, and Wi-Fi with a sign-in page, may not work", prefs.highSecurity, icon) { on ->
+            HighSecurity.set(on)
+            engine()
+            refreshAll()
+            say(if (on) "High security is on. Restart to finish" else "Restart the browser to finish", "Restart") { restart() }
+        }
+    }
+    all += Setting(section, "Encrypt what I do", "encryption history bookmarks tabs aes") { icon ->
+        toggle("Encrypt what I do", "Locks history, bookmarks, the list of downloads and open tabs with AES-256. Only this phone can open them", prefs.encrypt, icon) { on ->
+            if (Downloads.running.isNotEmpty()) say("Wait until your downloads are finished")
+            else if (Browser.encrypt(on)) say(if (on) "Encrypted" else "No longer encrypted")
+            else say("That didn't work, so nothing was changed")
+            refreshAll()
+        }
+    }
+    all += Setting(section, "Lock the browser", "fingerprint face pin app lock") { icon ->
+        toggle("Lock the browser", "Asks for your fingerprint, face or PIN each time you come back", prefs.lockAll, icon) { on ->
+            if (on && !hasScreenLock) { refreshAll(); return@toggle say("Set a screen lock in Android first") }
+            // Someone who only borrowed the phone can't switch it either way.
+            checkOwner { ok ->
+                if (ok) { prefs.lockAll = on; PrivateLock.justChecked(); keepFromScreenshots() }
+                refreshAll()
+            }
+        }
+    }
+    flag("Lock private tabs", "Asks for your fingerprint, face or PIN when you come back", prefs::lockPrivate, "incognito")
+    pick("Secure connections", listOf("always" to "Always", "private" to "Only in private tabs", "off" to "When a site offers it"), prefs::httpsOnly, "https only") { engine() }
     section = "Sites"
     flag("Location", "Sites can ask", prefs::location, "gps permission")
     flag("Camera", "Sites can ask", prefs::camera, "permission")
@@ -159,6 +184,7 @@ fun MainActivity.openSettings(section: String? = null) {
             section("Global")
             part("Sites")
             part("Privacy")
+            part("Security")
             part("Connection")
             section("Defaults")
             one("Default browser", R.drawable.ic_window)
@@ -197,6 +223,12 @@ fun MainActivity.openSettings(section: String? = null) {
         if (typing.text.isEmpty()) field.startTyping()
     }
 }
+
+fun MainActivity.askOwnEngine(done: () -> Unit) =
+    askText("Your own search engine", "Address with %s where the words go", Browser.prefs.customSearch.ifEmpty { "https://" }, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI) {
+        if (isWeb(it) && "%s" in it) Browser.prefs.customSearch = it else say("The address needs %s in it. DuckDuckGo is used until then")
+        done()
+    }
 
 private fun MainActivity.askProxy() {
     val prefs = Browser.prefs
