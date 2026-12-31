@@ -58,6 +58,9 @@ class SearchSheet(private val ui: MainActivity, private val look: Look, style: H
     }
 }
 
+/** How wide each of the three icons in the large field is. Together they leave room for the words. */
+const val ICON = 42
+
 /** What was read last. A page that is still open is gone back to. */
 fun Body.history(open: (String) -> Unit) {
     for (visit in Browser.store.history(limit = 60).distinctBy { it.title.ifBlank { it.url } }.take(30)) {

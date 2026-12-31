@@ -404,6 +404,35 @@ def webgpu():
     print("WEBGPU works" if "drawn" in reports else "WEBGPU no adapter or it failed here", reports)
 
 
+def scan():
+    """The lens reads a QR code with the camera, and from a photo when the camera isn't allowed."""
+    import http.server, threading, segno
+    asked = []
+    class Page(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path)
+            self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(b"<!doctype html><meta name=viewport content='width=device-width'><title>Found</title><h1>The page of the code</h1>")
+        def log_message(self, *words): pass
+    server = http.server.ThreadingHTTPServer(("0.0.0.0", 8127), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    adb("reverse", "tcp:8127", "tcp:8127")
+    segno.make("http://localhost:8127/photo").save("code.png", scale=14, border=4); adb("push", "code.png", "/sdcard/Download/code.png")
+    tap("Scan a QR code", wait=1); shot("scan-camera", clear=False)
+    for _ in range(12):
+        if find("Open", top=True): break
+        time.sleep(1)
+    seen = bool(find("Open", top=True)); print("SCAN camera", seen); shot("scan-found", clear=False)
+    if seen: assert not asked, asked; tap("Open", wait=5, top=True); shot("scan-opened"); print("SCAN asked", asked); assert "/HUNG" in asked
+    shell(f"pm revoke {APP} android.permission.CAMERA"); shell(f"am force-stop {APP}"); shell(f"am start -W -n {APP}/.MainActivity"); time.sleep(4)
+    if find("Home"): tap("Home", wait=2)
+    tap("Scan a QR code", wait=2); shot("scan-ask", clear=False); tap("Don\u2019t allow", wait=2) if find("Don\u2019t allow") else tap("Don't allow", wait=2)
+    shot("scan-denied", clear=False); tap("Choose a photo", wait=4); shot("scan-photos", clear=False)
+    if not find("code.png"): tap("Show roots", wait=2); tap("Downloads", wait=3); shot("scan-downloads", clear=False)
+    tap("code.png", wait=4); shot("scan-photo-found", clear=False)
+    tap("Open", wait=5, top=True); shot("scan-photo-opened"); print("SCAN asked", asked); assert "/photo" in asked
+    assert seen, "the camera didn't find the code"
+
+
 def icon():
     """The app's icon, as the phone itself shows it."""
     shell(f"am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:{APP}"); time.sleep(4); shot("icon-settings")
@@ -418,7 +447,7 @@ def phone():
     print(re.findall(r"(?:Total frames|Janky frames|\d+th percentile).*", shell(f"dumpsys gfxinfo {APP}"))[:8])
 
 
-STEPS = [start, typing, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, again, webgpu, icon, phone]
+STEPS = [start, typing, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, again, webgpu, scan, icon, phone]
 
 print(adb("install", "-r", "-g", sys.argv[1], limit=170))
 adb("logcat", "-c")

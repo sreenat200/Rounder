@@ -77,6 +77,9 @@ class ScreensTest {
             Browser.prefs.theme = "dark"; open(); shot("$style-dark"); switchPrivate(); shot("$style-private"); switchPrivate(); ui.openMenu(); shot("$style-menu"); ui.closeAllScreens()
             Browser.prefs.theme = "light"; open(); shot("$style-light"); ui.editAddress(); shot("$style-typing"); ui.closeAllScreens(); ui.openSettings("Appearance"); shot("$style-settings")
         }
+        ui.openScanner(); shot("scanner"); ui.closeAllScreens()
+        ui.showCode("https://en.wikipedia.org/wiki/Mysore_Palace"); shot("code-web"); ui.closeAllScreens()
+        ui.showCode("upi://pay?pa=shop@bank&pn=Kaapi%20House&am=120"); shot("code-pay"); ui.closeAllScreens()
         val more = (1..6).map { Shortcut("Site $it", "https://site$it.example/") }
         for (one in more) Shortcuts.add("Personal", one)
         for (style in plain) { Browser.prefs.homeStyle = style; open(); shot("$style-more") }

@@ -333,7 +333,9 @@ class MainActivity : ComponentActivity() {
         val look = Look.of(current)
         val homeInSight = onHome && overlays.all { it is Sheet }
         val typing = overlays.lastOrNull { it !is Sheet } as? AddressPanel
+        val scanning = overlays.lastOrNull { it !is Sheet } as? Scanner
         when {
+            scanning != null -> { behind = null; root.setBackgroundColor(scanning.look.back) }
             typing != null -> { behind = null; root.background = typing.style.backdrop() }
             !homeInSight -> { behind = null; root.setBackgroundColor(look.back) }
             behind === home.backdrop -> Unit
@@ -344,7 +346,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         panes.visibility = if (onHome) View.INVISIBLE else View.VISIBLE
-        val dark = overlays.lastOrNull() is Sheet || if (typing != null) typing.style.isDark else if (homeInSight) home.isDark else look.isDark
+        val dark = overlays.lastOrNull() is Sheet || scanning != null || if (typing != null) typing.style.isDark else if (homeInSight) home.isDark else look.isDark
         shadeClock()
         WindowInsetsControllerCompat(window, root).run {
             isAppearanceLightStatusBars = !dark

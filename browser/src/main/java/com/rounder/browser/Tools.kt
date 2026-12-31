@@ -13,6 +13,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 fun MainActivity.toolActions() = listOf(
+    Body.Tile(R.drawable.home_lens, "Scan a QR code") { closeAllScreens(); openScanner() },
     Body.Tile(R.drawable.ic_workflow, "Automations") { openAutomations() },
     Body.Tile(R.drawable.ic_schedule, "Scheduled pages") { openSchedule() },
     Body.Tile(R.drawable.ic_video, if (RecorderService.isOn) "Stop recording" else "Record the screen") { if (RecorderService.isOn) RecorderService.stop() else { closeAllScreens(); RecorderService.start(this) } },
@@ -24,6 +25,7 @@ fun MainActivity.toolActions() = listOf(
 
 fun MainActivity.openTools() {
     val about = mapOf(
+        "Scan a QR code" to "With the camera, or from a photo",
         "Automations" to "Record your taps on a site and play them again",
         "Scheduled pages" to "Open a page or run an automation at a set time",
         "Record the screen" to "A video of your browsing, without sound",

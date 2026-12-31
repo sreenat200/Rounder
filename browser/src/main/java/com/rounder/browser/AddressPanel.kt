@@ -40,8 +40,8 @@ class AddressPanel(ui: MainActivity, private val tab: Tab) : Overlay(ui, Look.of
         setText(address)
         hint = quiet
         contentDescription = "Search or type an address"
-        textSize = if (own != null) 18f else 16f
         typeface = Fonts.app(ui, own?.weight ?: 500)
+        textSize = if (own != null) ui.fitting(quiet, 18f, typeface, minOf(resources.displayMetrics.widthPixels, dp(640)) - dp(2 * 18 + 24 + 9 + 4 + 3 * ICON)) else 16f
         setTextColor(ink)
         setHintTextColor(soft)
         blueCursor()
@@ -55,14 +55,16 @@ class AddressPanel(ui: MainActivity, private val tab: Tab) : Overlay(ui, Look.of
     private val clear = ui.iconButton(R.drawable.ic_close, "Clear", ink) { input.setText("") }
     private val mic = if (own != null) Mic(ui, 24, ink, style.accent, own.back, soft) else Mic(ui, 24, look.soft, look.ink, look.card, look.soft)
     private val eyes = ui.privateButton(tab.isPrivate, if (own != null && tab.isPrivate) style.accent else if (own != null || tab.isPrivate) ink else soft) { ui.close(this); ui.editAddress() }
+    private val lens = ui.iconButton(R.drawable.home_lens, "Scan a QR code", if (own != null) ink else soft) { ui.close(this); ui.openScanner() }.apply { setPadding(0, 0, 0, 0); scaleType = android.widget.ImageView.ScaleType.CENTER }
     private var asked = 0
 
     init {
         setWillNotDraw(false)
         Dictation(ui, tab.isPrivate, this).attach(mic)
         panel.field.addView(input, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-        panel.field.addView(mic, dp(48), MATCH_PARENT)
-        eyes?.let(panel.field::addView)
+        panel.field.addView(mic, dp(ICON), MATCH_PARENT)
+        panel.field.addView(lens, dp(ICON), dp(48))
+        eyes?.let { panel.field.addView(it, dp(ICON), dp(48)) }
         panel.field.addView(clear)
         addView(panel, if (own != null) SearchSheet.place(ui, dp(24)) else SearchSheet.place(ui))
         input.addTextChangedListener(object : TextWatcher {
@@ -104,6 +106,7 @@ class AddressPanel(ui: MainActivity, private val tab: Tab) : Overlay(ui, Look.of
     private fun suggest(typed: String) {
         clear.visibility = if (typed.isEmpty()) GONE else VISIBLE
         mic.visibility = if (typed.isEmpty()) VISIBLE else GONE
+        lens.visibility = mic.visibility
         eyes?.visibility = mic.visibility
         val turn = ++asked
         val untouched = typed == address

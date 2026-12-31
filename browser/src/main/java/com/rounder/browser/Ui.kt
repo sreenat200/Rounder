@@ -67,6 +67,12 @@ fun Context.iconView(icon: Int, colour: Int) = ImageView(this).apply {
     imageTintList = ColorStateList.valueOf(colour)
 }
 
+/** [most], or less if [text] would not fit in [room] otherwise. */
+fun Context.fitting(text: String, most: Float, font: android.graphics.Typeface, room: Int): Float {
+    val wide = Paint().apply { typeface = font; textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, most, resources.displayMetrics) }.measureText(text)
+    return if (wide <= room) most else maxOf(most * room / wide, most * 0.72f)
+}
+
 /** A round button with nothing but an icon. [name] is read aloud and shown when held. */
 fun Context.iconButton(icon: Int, name: String, colour: Int, onClick: () -> Unit) = ImageButton(this).apply {
     setImageResource(icon)

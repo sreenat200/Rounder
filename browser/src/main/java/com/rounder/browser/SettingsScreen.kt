@@ -175,7 +175,7 @@ fun MainActivity.openSettings(section: String? = null) {
             part("Accessibility")
             section("More")
             row("Extensions", null, R.drawable.ic_puzzle) { openAddons() }
-            row("Tools", "Automations, sync, remote control", R.drawable.ic_layers) { openTools() }
+            row("Tools", "QR codes, automations, sync, remote control", R.drawable.ic_layers) { openTools() }
             row("Help", null, R.drawable.ic_help) { openHelp() }
             row("About", "Version ${BuildConfig.VERSION_NAME}, updates", R.drawable.ic_info) { openAbout() }
             row("Reset settings", "Bookmarks, passwords and tabs stay", R.drawable.ic_reset) {
@@ -288,6 +288,7 @@ private val LICENCES = listOf(
     Triple("Eruda", "Developer tools. MIT License", "https://github.com/liriliri/eruda"),
     Triple("StevenBlack hosts", "The ad list. MIT License", "https://github.com/StevenBlack/hosts"),
     Triple("Geist, Hanken Grotesk, IBM Plex Sans, Onest, Figtree, Inter, JetBrains Mono and Instrument Serif", "The app's typefaces. SIL Open Font License 1.1", "https://openfontlicense.org/"),
+    Triple("ZXing", "Reads QR codes. Apache License 2.0", "https://github.com/zxing/zxing"),
     Triple("Lucide", "The icons. ISC License", "https://lucide.dev/license"),
 )
 

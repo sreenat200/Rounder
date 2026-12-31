@@ -12,8 +12,8 @@ android {
         applicationId = "com.rounder.browser"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.5"
+        versionCode = 7
+        versionName = "1.6"
     }
 
     // The browser engine is large, so each phone type gets its own APK.
@@ -65,6 +65,11 @@ dependencies {
     implementation("org.mozilla.geckoview:geckoview:162.0.20261218144139")
     implementation("androidx.activity:activity-ktx:1.13.1")
     implementation("androidx.core:core-ktx:1.19.1")
+    // The QR code scanner: the camera, and what reads the code on the phone itself.
+    implementation("androidx.camera:camera-camera2:1.6.2")
+    implementation("androidx.camera:camera-lifecycle:1.6.2")
+    implementation("androidx.camera:camera-view:1.6.2")
+    implementation("com.google.zxing:core:3.5.4")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.18.1")

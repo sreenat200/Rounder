@@ -114,8 +114,8 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         val panel = SearchSheet(ui, look)
         sheet = panel
         val mic = Mic(ui, 24, look.soft, look.ink, look.card, look.soft)
-        panel.field.addView(searchField(if (isPrivate) "Search privately…" else "Search…", 16f, font = Fonts.app(ui), ink = look.soft, mic = mic, room = 48), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-        ui.privateButton(isPrivate, if (isPrivate) look.ink else look.soft)?.let(panel.field::addView)
+        panel.field.addView(searchField(if (isPrivate) "Search privately…" else "Search…", 16f, font = Fonts.app(ui), ink = look.soft, mic = mic, room = ICON, lens = 23, tint = look.soft), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        ui.privateButton(isPrivate, if (isPrivate) look.ink else look.soft)?.let { panel.field.addView(it, LinearLayout.LayoutParams(dp(ICON), dp(48))) }
         panel.rows {
             if (isPrivate) return@rows note(if (Browser.profile.isGuest) "Nothing you do as a guest is kept." else "Pages you open here aren't added to your history.")
             if (prefs.homeRecent) history(::open)
@@ -155,7 +155,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         return LinearLayout(ui).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
-            addView(field(style.field!!), field(18, 26))
+            addView(field(style.field!!, 18), field(18, 26))
             if (prefs.homeShortcuts) addView(HorizontalScrollView(ui).apply {
                 cards = this
                 isHorizontalScrollBarEnabled = false
@@ -176,15 +176,17 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
     }
 
     /** The large search, in the look of this style. */
-    private fun field(own: HomeStyle.Field, back: Int = own.back) = LinearLayout(ui).apply {
+    private fun field(own: HomeStyle.Field, side: Int, back: Int = own.back) = LinearLayout(ui).apply {
         background = rounded(back, dp(own.radius))
         gravity = Gravity.CENTER_VERTICAL
         if (own.lifted) elevation = dp(8f)
         clipChildren = false
         setPadding(dp(24), 0, dp(9), 0)
         val mic = Mic(ui, 24, own.ink, style.accent, back, own.soft)
-        addView(searchField(if (isPrivate) "Search privately" else "Search or enter address", 18f, font = Fonts.app(ui, own.weight), ink = own.soft, mic = mic, room = 48), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-        ui.privateButton(isPrivate, if (isPrivate) style.accent else own.ink)?.let(::addView)
+        val font = Fonts.app(ui, own.weight)
+        val hint = if (isPrivate) "Search privately" else "Search or enter address"
+        addView(searchField(hint, ui.fitting(hint, 18f, font, minOf(resources.displayMetrics.widthPixels, dp(600)) - dp(2 * side + 24 + 9 + 3 * ICON)), font = font, ink = own.soft, mic = mic, room = ICON, lens = 23, tint = own.ink), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        ui.privateButton(isPrivate, if (isPrivate) style.accent else own.ink)?.let { addView(it, LinearLayout.LayoutParams(dp(ICON), dp(48))) }
     }
 
     private fun field(side: Int, below: Int) = LinearLayout.LayoutParams(MATCH_PARENT, dp(style.field!!.height)).apply { setMargins(dp(side), 0, dp(side), dp(below)) }
@@ -223,7 +225,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         }, WRAP_CONTENT, WRAP_CONTENT)
         middle.addView(clock(18f, "EEEE, d MMMM", font = Fonts.app(ui)).apply { letterSpacing = 0f }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(if (low) 4 else 14) })
         return upright {
-            addView(field(style.field!!), field(22, 14))
+            addView(field(style.field!!, 22), field(22, 14))
             if (prefs.homeShortcuts) addView(icons(tiled = false), MATCH_PARENT, WRAP_CONTENT)
             addView(View(ui), MATCH_PARENT, dp(if (low) 6 else 46))
         }
@@ -234,7 +236,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         controls(column)
         middle.clipChildren = false
         middle.setPadding(0, dp(14), 0, dp(14))
-        middle.addView(field(style.field!!), field(24, if (low) 14 else 30))
+        middle.addView(field(style.field!!, 24), field(24, if (low) 14 else 30))
         if (prefs.homeShortcuts) middle.addView(icons(tiled = true), MATCH_PARENT, WRAP_CONTENT)
         return upright {
             val visit = if (isPrivate) null else recent().firstOrNull()
@@ -267,7 +269,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
             opens(this, visit)
         })
         return upright {
-            addView(field(style.field!!), field(20, 10))
+            addView(field(style.field!!, 20), field(20, 10))
             if (prefs.homeShortcuts) addView(HorizontalScrollView(ui).apply {
                 cards = this
                 isHorizontalScrollBarEnabled = false
@@ -307,7 +309,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
             addView(upright {
                 background = rounded(style.field!!.back, dp(30f))
                 setPadding(0, dp(14), 0, dp(if (prefs.homeShortcuts) 12 else 14))
-                addView(field(style.field!!, style.elevated), field(14, 0))
+                addView(field(style.field!!, 28, style.elevated), field(14, 0))
                 if (prefs.homeShortcuts) addView(grid(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(if (low) 4 else 14) })
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(14), 0, dp(14), dp(if (low) 4 else 34)) })
         }
@@ -872,7 +874,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
     /** The search, with the microphone at its end. Swipe it sideways for the next tab, or up for all of them. */
     private fun searchField(
         hint: String, size: Float, font: Typeface = Fonts.sans(ui), icon: Int = 0, ink: Int = style.faint, centred: Boolean = false,
-        mic: Mic = Mic(ui, 15, style.soft, style.accent, style.back, style.faint), room: Int = 44,
+        mic: Mic = Mic(ui, 15, style.soft, style.accent, style.back, style.faint), room: Int = 44, lens: Int = 17, tint: Int = style.soft,
     ) = SwipeArea(ui).apply {
         this@Home.hint = hint
         val label = ui.homeText(hint, size, ink, if (ink == style.ink) 500 else 400, font).apply { gravity = Gravity.CENTER_VERTICAL; if (style.field != null || font === Fonts.app(ui)) letterSpacing = 0f }
@@ -886,9 +888,10 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
             clipChildren = false
             val sign = if (icon > 0) ui.iconView(R.drawable.ic_search, style.accent) else null
             val place = LinearLayout.LayoutParams(dp(icon), dp(icon)).apply { marginEnd = dp(8) }
+            val scan = FrameLayout(ui).apply { addView(glyph(R.drawable.home_lens, lens, tint)); touchable(this, "Scan a QR code") { ui.openScanner() } }
+            if (centred) addView(scan, LinearLayout.LayoutParams(dp(room), MATCH_PARENT)) // across from the microphone
             if (centred) addView(LinearLayout(ui).apply {
                 gravity = Gravity.CENTER
-                setPadding(dp(44), 0, 0, 0) // as wide as the microphone on the other side
                 addView(sign, place)
                 addView(label, WRAP_CONTENT, MATCH_PARENT)
             }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f)) else {
@@ -896,6 +899,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
                 addView(label, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
             }
             addView(mic, LinearLayout.LayoutParams(dp(room), MATCH_PARENT))
+            if (!centred) addView(scan, LinearLayout.LayoutParams(dp(room), MATCH_PARENT))
         }, MATCH_PARENT, MATCH_PARENT)
         touchable(this, hint) { ui.editAddress() }
         setOnLongClickListener { ui.addressMenu(); true }
