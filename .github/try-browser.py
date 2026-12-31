@@ -544,6 +544,11 @@ def secure():
     print("CRASH", [l for l in shell("logcat -d -b crash").splitlines() if APP in l][:6])
 
 
+def trains():
+    """The one site that refused with high security on, without it."""
+    go("https://www.irctc.co.in/nget/train-search", wait=14); shot("trains-ordinary")
+
+
 def video(high):
     """YouTube, with the phone's own notes kept here, so they can still be read if the phone freezes."""
     if high: high_security()
@@ -612,7 +617,7 @@ def viewfinder():
     assert Image.open("shots/view-5.png").convert("L").crop((int(w * .25), int(h * .36), int(w * .75), int(h * .56))).getextrema()[1] > 30, "the camera is slow to start"
 
 
-STEPS = [start, typing, engines, secure, video_high, video_ordinary, locked, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, again, webgpu, scan, viewfinder, beep, talk, icon, phone]
+STEPS = [start, typing, engines, secure, trains, video_high, video_ordinary, locked, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, again, webgpu, scan, viewfinder, beep, talk, icon, phone]
 
 print(adb("install", "-r", "-g", sys.argv[1], limit=170))
 adb("logcat", "-c")
