@@ -882,9 +882,9 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         words = label
         hintColour = ink
         this@Home.mic = mic
-        val wave = Wave(ui, style.accent, style.faint)
+        val wave = Wave(ui, style.accent, style.faint, if (icon > 0 && !centred) 8 else 13)
         this@Home.wave = wave
-        val beside = LinearLayout.LayoutParams(dp(Wave.WIDTH), MATCH_PARENT).apply { marginStart = dp(8); marginEnd = dp(8) }
+        val beside = LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { marginStart = dp(8); marginEnd = dp(8) }
         dictation = Dictation(ui, isPrivate, this@Home).apply { attach(mic) }
         clipChildren = false
         addView(LinearLayout(ui).apply {
@@ -921,6 +921,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         mic?.cancelling = cancelling
         wave?.level = mic?.level
         wave?.cancelling = cancelling
+        wave?.short = cancelling || !words.isNullOrEmpty()
         label.text = when {
             words == null -> hint
             cancelling -> "Let go to cancel"

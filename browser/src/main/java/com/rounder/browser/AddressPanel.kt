@@ -9,6 +9,7 @@ import android.text.TextWatcher
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -63,7 +64,7 @@ class AddressPanel(ui: MainActivity, private val tab: Tab) : Overlay(ui, Look.of
         setWillNotDraw(false)
         Dictation(ui, tab.isPrivate, this).attach(mic)
         panel.field.addView(input, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-        panel.field.addView(wave, LinearLayout.LayoutParams(dp(Wave.WIDTH), MATCH_PARENT).apply { marginEnd = dp(8) })
+        panel.field.addView(wave, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { marginEnd = dp(8) })
         panel.field.addView(mic, dp(ICON), MATCH_PARENT)
         panel.field.addView(lens, dp(ICON), dp(48))
         eyes?.let { panel.field.addView(it, dp(ICON), dp(48)) }
@@ -93,6 +94,7 @@ class AddressPanel(ui: MainActivity, private val tab: Tab) : Overlay(ui, Look.of
         mic.cancelling = cancelling
         wave.level = mic.level
         wave.cancelling = cancelling
+        wave.short = cancelling || !words.isNullOrEmpty()
         input.hint = if (words == null) quiet else if (cancelling) "Let go to cancel" else words.ifEmpty { "Listening…" }
     }
 

@@ -138,10 +138,17 @@ class Mic(ui: MainActivity, size: Int, private val soft: Int, private val disc: 
 
 /** The voice as a row of bars, beside the words while the microphone is held. It takes no room otherwise. */
 @SuppressLint("ViewConstructor")
-class Wave(ui: MainActivity, private val colour: Int, private val faint: Int) : View(ui) {
+class Wave(ui: MainActivity, private val colour: Int, private val faint: Int, private val most: Int = 13) : View(ui) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeWidth = dp(3f) }
     private val moves = ValueAnimator.areAnimatorsEnabled()
     private var shown = 0f
+    /** Gives way to the words as soon as there are any. */
+    var short = false
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
     var cancelling = false
     var level: Float? = null
         set(value) {
@@ -156,14 +163,19 @@ class Wave(ui: MainActivity, private val colour: Int, private val faint: Int) : 
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
+    override fun onMeasure(width: Int, height: Int) = setMeasuredDimension(dp(6.5f * bars).toInt(), MeasureSpec.getSize(height))
+
+    private val bars get() = if (short) 5 else most
+
     override fun onDraw(canvas: Canvas) {
         val level = level ?: return
+        val bars = bars
         shown += ((if (cancelling) 0f else level) - shown) * 0.25f
         val time = if (moves) android.os.SystemClock.uptimeMillis() / 1000f else 0f
         val tall = minOf(height.toFloat(), dp(34f))
         paint.color = if (cancelling) faint else colour
-        for (n in 0 until BARS) {
-            val across = (n + 0.5f) / BARS
+        for (n in 0 until bars) {
+            val across = (n + 0.5f) / bars
             // Low and rolling in silence; every bar has a beat of its own when there is a voice. The ends stay lower.
             val calm = 0.5f + 0.5f * kotlin.math.sin(time * 5f - n * 0.75f)
             val beat = 0.5f + 0.5f * kotlin.math.sin(time * (9f + n * 7 % 5) + n * 2.4f)
@@ -173,10 +185,5 @@ class Wave(ui: MainActivity, private val colour: Int, private val faint: Int) : 
             canvas.drawLine(x, height / 2f - half, x, height / 2f + half, paint)
         }
         if (moves || kotlin.math.abs(level - shown) > 0.01f) postInvalidateOnAnimation()
-    }
-
-    companion object {
-        private const val BARS = 13
-        const val WIDTH = 84
     }
 }
