@@ -322,16 +322,20 @@ def first():
         def log_message(self, *words): pass
     server = http.server.ThreadingHTTPServer(("0.0.0.0", 8124), Page)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    blank = 0
+    stuck = 0
     for turn in range(10):
-        shell(f"pm clear {APP}"); shell(f"am start -W -n {APP}/.MainActivity"); time.sleep(1 + turn % 4)
-        adb("reverse", "tcp:8124", "tcp:8124"); go("http://localhost:8124/", 6)
-        image = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", binary=True))).convert("RGB")
-        seen = image.getpixel((540, 1200)) == (255, 255, 255); blank += not seen
-        print("FIRST", turn, seen, flush=True)
-        if not seen: shot(f"blank-{turn}")
-    print("FIRST blank", blank, "of 10", flush=True)
-    assert not blank, f"{blank} of 10 stayed blank"
+        # Half with nothing kept, as on the first day, and half as on any other.
+        shell(f"pm clear {APP}" if turn < 5 else f"am force-stop {APP}"); shell(f"am start -W -n {APP}/.MainActivity"); time.sleep(1 + turn % 4)
+        adb("reverse", "tcp:8124", "tcp:8124"); began = time.time(); go("http://localhost:8124/", 0)
+        seen = None
+        while seen is None and time.time() - began < 30: # nothing touches the screen meanwhile
+            image = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", binary=True))).convert("RGB")
+            if image.getpixel((540, 1200)) == (255, 255, 255): seen = round(time.time() - began, 1)
+            else: time.sleep(0.5)
+        print("FIRST", turn, "shown after", seen, flush=True)
+        if seen is None: stuck += 1; shot(f"stuck-{turn}", clear=False)
+    print("FIRST stuck", stuck, "of 10", flush=True)
+    assert not stuck, f"{stuck} of 10 stayed blank"
 
 
 def phone():
