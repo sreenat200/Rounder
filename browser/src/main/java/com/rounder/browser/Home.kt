@@ -730,7 +730,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         }
         // The newest words stay in sight.
         label.ellipsize = if (words.isNullOrEmpty()) TextUtils.TruncateAt.END else TextUtils.TruncateAt.START
-        label.setTextColor(if (words == null) hintColour else style.ink)
+        label.setTextColor(if (words == null) hintColour else if (prefs.homeStyle == "sky") SKY_INK else style.ink)
         if (words == null && stale) post { if (stale) show(tab) }
     }
 
