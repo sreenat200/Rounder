@@ -66,9 +66,9 @@ open class SwipeArea(private val ui: MainActivity) : FrameLayout(ui) {
     }
 }
 
-/** The whole of the browser's controls: back, the address, tabs and the menu. */
+/** The whole of the browser's controls, on one pill that floats clear of the edge: back, the address, tabs and the menu. */
 @SuppressLint("ViewConstructor")
-class Bar(private val ui: MainActivity) : LinearLayout(ui) {
+class Bar(private val ui: MainActivity) : FrameLayout(ui) {
     private var look = Look.now
     private val back = button(R.drawable.ic_back, "Back") { ui.goBack() }
     private val home = button(R.drawable.ic_home, "Home") { ui.goHome() }
@@ -77,17 +77,26 @@ class Bar(private val ui: MainActivity) : LinearLayout(ui) {
     private val count = TabCount(ui)
     private val menu = button(R.drawable.ic_more, "Menu") { ui.openMenu() }
 
-    init {
+    private val pill = LinearLayout(ui).apply {
         gravity = Gravity.CENTER_VERTICAL
         isClickable = true // taps between the buttons don't reach the page underneath
+        elevation = dp(10f)
+        setPadding(dp(6), 0, dp(6), 0)
         addView(back)
         addView(home)
-        addView(capsule, LayoutParams(0, dp(48), 1f))
+        addView(capsule, LinearLayout.LayoutParams(0, dp(48), 1f))
         addView(FrameLayout(ui).apply {
-            addView(count, FrameLayout.LayoutParams(dp(48), dp(48)))
-            addView(tabs)
+            addView(count, FrameLayout.LayoutParams(dp(46), dp(48)))
+            addView(tabs, FrameLayout.LayoutParams(dp(46), dp(48)))
         })
-        addView(menu)
+        addView(menu, LinearLayout.LayoutParams(dp(46), dp(48)))
+    }
+
+    init {
+        clipChildren = false
+        clipToPadding = false
+        val wide = resources.configuration.screenWidthDp > 640
+        addView(pill, LayoutParams(if (wide) dp(600) else MATCH_PARENT, dp(PILL), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { setMargins(dp(if (wide) 0 else 16), dp(8), dp(if (wide) 0 else 16), 0) })
         tabs.setOnLongClickListener { Browser.tabs.open(null, Browser.tabs.current?.isPrivate == true); true }
     }
 
@@ -95,7 +104,7 @@ class Bar(private val ui: MainActivity) : LinearLayout(ui) {
 
     fun show(tab: Tab?) {
         look = Look.of(tab)
-        setBackgroundColor(look.back)
+        pill.background = rounded(look.card, dp(PILL / 2f), if (look.isDark) dp(1) else 0, look.line)
         val canBack = tab?.canBack == true || tab?.opener != null || tab?.reading == true
         back.visibility = if (canBack) VISIBLE else GONE
         home.visibility = if (canBack || tab?.url.isNullOrEmpty()) GONE else VISIBLE
@@ -103,18 +112,23 @@ class Bar(private val ui: MainActivity) : LinearLayout(ui) {
         val open = Browser.tabs.visible(tab?.isPrivate == true).size
         count.show(open, look)
         tabs.contentDescription = if (open == 1) "1 tab" else "$open tabs"
-        // Without the back or home button the address would touch the edge.
-        setPadding(if (tab?.url.isNullOrEmpty() && !canBack) dp(16) else dp(4), paddingTop, dp(4), paddingBottom)
         capsule.show(tab)
+    }
+
+    companion object {
+        const val PILL = 58
+        /** What the bar takes of the screen, with the air above and below it. */
+        const val HEIGHT = 8 + PILL + 16
     }
 
     /** The address, with the loading line along its foot. Swipe it sideways for the next tab, or up for all of them. */
     private inner class Capsule : SwipeArea(ui) {
-        private val lock = ImageView(ui).apply { setPadding(dp(16), dp(15), dp(10), dp(15)) }
+        private val lock = ImageView(ui).apply { setPadding(dp(6), dp(16), dp(6), dp(16)) }
         private val text = TextView(ui).apply {
             gravity = Gravity.CENTER_VERTICAL
+            typeface = Fonts.app(ui, 600)
             maxLines = 1
-            textSize = 16f
+            textSize = 16.5f
             ellipsize = TextUtils.TruncateAt.END
         }
         private val reload = ui.iconButton(R.drawable.ic_reload, "Reload", look.soft) {
@@ -132,19 +146,18 @@ class Bar(private val ui: MainActivity) : LinearLayout(ui) {
             }
             isFocusable = true
             addView(LinearLayout(ui).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                addView(lock, LayoutParams(dp(44), dp(48)))
-                addView(text, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-                addView(reload, LayoutParams(dp(48), dp(48)))
-            }, MATCH_PARENT, MATCH_PARENT)
-            reload.setPadding(dp(15), dp(15), dp(15), dp(15))
+                gravity = Gravity.CENTER
+                addView(lock, LayoutParams(dp(28), dp(48)))
+                addView(text, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+            }, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { marginEnd = dp(40) })
+            addView(reload, LayoutParams(dp(42), dp(48), Gravity.END))
+            reload.setPadding(dp(11), dp(14), dp(11), dp(14))
             setOnClickListener { ui.editAddress() }
             lock.setOnClickListener { if (Browser.tabs.current?.url.isNullOrEmpty()) ui.editAddress() else ui.openSiteSheet() }
             setOnLongClickListener { ui.addressMenu(); true }
         }
 
         fun show(tab: Tab?) {
-            background = rounded(look.raised, dp(24f))
             val url = tab?.url.orEmpty()
             val blank = url.isEmpty()
             text.setTextColor(if (blank) look.soft else look.ink)
@@ -184,7 +197,7 @@ class Bar(private val ui: MainActivity) : LinearLayout(ui) {
             val end = target / 100f
             progress += (end - progress) * 0.12f
             paint.color = look.ink
-            canvas.drawRect(0f, height - dp(2f), width * progress, height.toFloat(), paint)
+            canvas.drawRoundRect(0f, height - dp(3f), width * progress, height.toFloat(), dp(2f), dp(2f), paint)
             if (abs(end - progress) > 0.002f) postInvalidateOnAnimation()
         }
     }
@@ -212,7 +225,7 @@ class Bar(private val ui: MainActivity) : LinearLayout(ui) {
             paint.strokeWidth = dp(1.75f)
             canvas.drawRoundRect(x - half, y - half, x + half, y + half, dp(5.5f), dp(5.5f), paint)
             paint.style = Paint.Style.FILL
-            paint.typeface = MEDIUM
+            paint.typeface = Fonts.app(context, 700)
             paint.textAlign = Paint.Align.CENTER
             paint.textSize = dp(if (text.length > 1) 10f else 11.5f)
             canvas.drawText(text, x, y - (paint.ascent() + paint.descent()) / 2, paint)

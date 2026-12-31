@@ -4,6 +4,7 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:colorAccent">#FFFFFF</item>
+        <item name="android:fontFamily">@font/app</item>
         <item name="android:alertDialogTheme">@style/Theme.Browser.Dialog</item>
         <!-- No logo while the app opens. -->
         <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
@@ -14,6 +15,7 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:colorAccent">#111114</item>
+        <item name="android:fontFamily">@font/app</item>
         <item name="android:alertDialogTheme">@style/Theme.Browser.Light.Dialog</item>
         <!-- No logo while the app opens. -->
         <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>

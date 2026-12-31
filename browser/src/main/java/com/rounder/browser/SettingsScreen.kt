@@ -66,7 +66,7 @@ private fun MainActivity.allSettings(): List<Setting> = Settings(this).apply {
     link("Default browser", { "Open links from other apps here" }, "default") { askToBeDefault() }
 
     section = "Appearance"
-    pick("Home screen", HomeStyle.STYLES, prefs::homeStyle, "start page style design", mapOf("search" to "A large field on a panel, with your recent pages under it", "obsidian" to "Recent cards, shortcuts and a dock", "swiss" to "Cream paper with a greeting. Always light", "arc" to "Pins above a ringed search", "zen" to "Black, with only the last page and the search", "spaces" to "A colour for each list, favourites as icons and your open tabs below")) { restyle("Appearance") }
+    pick("Home screen", HomeStyle.STYLES, prefs::homeStyle, "start page style design", mapOf("sky" to "An evening sky, your last pages and a white search in reach of your thumb", "search" to "A large field on a panel, with your recent pages under it", "obsidian" to "Recent cards, shortcuts and a dock", "swiss" to "Cream paper with a greeting. Always light", "arc" to "Pins above a ringed search", "zen" to "Black, with only the last page and the search", "spaces" to "A colour for each list, favourites as icons and your open tabs below")) { restyle("Appearance") }
     pick("Accent colour", HomeStyle.ACCENTS, prefs::accent, "home screen")
     flag("Recent pages on the home screen", null, prefs::homeRecent, "start page continue") { refreshAll() }
     flag("Shortcuts on the home screen", null, prefs::homeShortcuts, "start page tiles") { refreshAll() }
@@ -279,7 +279,7 @@ private val LICENCES = listOf(
     Triple("Readability", "The reader. Apache License 2.0", "https://github.com/mozilla/readability"),
     Triple("Eruda", "Developer tools. MIT License", "https://github.com/liriliri/eruda"),
     Triple("StevenBlack hosts", "The ad list. MIT License", "https://github.com/StevenBlack/hosts"),
-    Triple("Inter, JetBrains Mono and Instrument Serif", "The home screen's typefaces. SIL Open Font License 1.1", "https://openfontlicense.org/"),
+    Triple("Figtree, Inter, JetBrains Mono and Instrument Serif", "The app's typefaces. SIL Open Font License 1.1", "https://openfontlicense.org/"),
     Triple("Lucide", "The icons. ISC License", "https://lucide.dev/license"),
 )
 

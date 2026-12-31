@@ -55,14 +55,12 @@ fun Context.label(text: CharSequence, size: Float, colour: Int, bold: Boolean = 
     this.text = text
     setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
     setTextColor(colour)
-    if (bold) typeface = MEDIUM
+    typeface = Fonts.app(context, if (bold) 600 else 400)
     if (lines > 0) {
         maxLines = lines
         ellipsize = TextUtils.TruncateAt.END
     }
 }
-
-val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
 fun Context.iconView(icon: Int, colour: Int) = ImageView(this).apply {
     setImageResource(icon)
@@ -95,6 +93,7 @@ fun Context.field(hint: String, text: String, type: Int = InputType.TYPE_CLASS_T
     contentDescription = hint.ifEmpty { null }
     inputType = type
     setText(text)
+    typeface = Fonts.app(context, 500)
     setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
     setTextColor(look.ink)
     setHintTextColor(look.soft)
@@ -177,7 +176,7 @@ class SiteIcon(context: Context, private val look: Look, private val round: Bool
             return
         }
         paint.color = look.ink
-        paint.typeface = MEDIUM
+        paint.typeface = Fonts.app(context, 700)
         paint.textAlign = Paint.Align.CENTER
         paint.textSize = size * 0.44f
         canvas.drawText(letter, size / 2, size / 2 - (paint.ascent() + paint.descent()) / 2, paint)

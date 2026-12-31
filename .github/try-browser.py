@@ -120,7 +120,7 @@ def typing():
     """The keyboard comes up with the field, every time."""
     shown = lambda: "mInputShown=true" in shell("dumpsys input_method")
     for turn in range(4):
-        tap("Search…", wait=1.5); up = shown(); print("KEYBOARD", turn, up)
+        tap("Search or enter address", wait=1.5); up = shown(); print("KEYBOARD", turn, up)
         if turn == 0: shot("keyboard", clear=False)
         assert up, "the keyboard didn't come up"
         back(); back()
@@ -130,7 +130,7 @@ def typing():
 def home():
     go("https://en.wikipedia.org/wiki/Mysore", 10); go("https://www.theguardian.com/", 12)
     go("https://github.com/", 10); tap("Home", wait=2); shot("home")
-    tap("Search…", wait=2); shot("typing", clear=False); type_text("mysore pal"); time.sleep(2); shot("typed", clear=False)
+    tap("Search or enter address", wait=2); shot("typing", clear=False); type_text("mysore pal"); time.sleep(2); shot("typed", clear=False)
     tap("Clear"); back(1.5); shot("typing-list", clear=False); back(1.5)
     tap("Go private", wait=2); shot("home-private"); tap("Leave private", wait=2)
     menu("Settings"); shot("settings"); swipe(540, 1700, 540, 700); time.sleep(1); shot("settings-down"); back()
@@ -145,7 +145,7 @@ def home():
     settings("Home screen"); tap("Obsidian Dock", wait=4, top=True); back(); back(1.5)
     tap("Edit"); tap("Remove Mail"); shot("home-edit", clear=False); tap("Undo"); tap("Done")
     tap("Add a shortcut", wait=2); type_text("Linear"); shot("home-add", clear=False); tap("URL (e.g. linear.app)"); type_text("linear.app"); tap("Add shortcut", wait=2); back() if find("Add shortcut") else None; shot("home-added")
-    for style in ("Swiss Paper", "Thumb Arc", "Pure Zen", "Colour Spaces", "Obsidian Dock", "Search Sheet"):
+    for style in ("Swiss Paper", "Thumb Arc", "Pure Zen", "Colour Spaces", "Obsidian Dock", "Search Sheet", "Skylight"):
         settings("Home screen"); tap(style, wait=4, top=True); back(); back(1.5); shot("style-" + style.split()[0].lower())
         if style == "Colour Spaces": swipe(900, 700, 200, 700); time.sleep(1); shot("spaces-work"); swipe(200, 700, 900, 700); time.sleep(1)
     shell(f"am force-stop {APP}"); shell(f"am start -n {APP}/.MainActivity"); time.sleep(0.3); shot("opening", clear=False)

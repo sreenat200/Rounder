@@ -7,6 +7,7 @@ import java.io.File
 import java.time.LocalDateTime
 import javax.crypto.KeyGenerator
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,8 +69,15 @@ class ScreensTest {
     private fun tab(url: String, title: String, private: Boolean = false) = Tab(Browser.profile, private).apply { this.url = url; this.title = title }
 
     @Test fun home() {
-        open(); shot("search-first")
+        open(); shot("sky-first")
         someData()
+        open(); shot("sky")
+        ui.editAddress(); shot("sky-typing"); ui.closeAllScreens()
+        switchPrivate(); shot("sky-private"); ui.editAddress(); shot("sky-private-typing"); ui.closeAllScreens(); switchPrivate()
+        Browser.prefs.theme = "light"
+        open(); shot("sky-light"); ui.editAddress(); shot("sky-light-typing"); ui.closeAllScreens(); ui.openSettings(); shot("sky-light-settings")
+        Browser.prefs.theme = "dark"
+        Browser.prefs.homeStyle = "search"
         open(); shot("search")
         ui.editAddress(); shot("search-typing")
         ui.closeAllScreens()
@@ -108,6 +116,16 @@ class ScreensTest {
         Browser.prefs.barOnTop = true
         Browser.tabs.open(null, false)
         open(); shot("home-top")
+    }
+
+    /** Little room must not push the search or the buttons off the screen. */
+    @Test @Config(sdk = [34], qualifiers = "w640dp-h360dp-land-xhdpi") fun sideways() {
+        someData()
+        open()
+        settle()
+        fun find(view: View): View? = if (view.contentDescription == "Hold to talk") view else (view as? android.view.ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { find(group.getChildAt(it)) } }
+        val place = IntArray(2).also { find(ui.window.decorView)!!.getLocationInWindow(it) }
+        assertTrue("${place[1]}", place[1] in 0..620)
     }
 
     @Test fun page() {

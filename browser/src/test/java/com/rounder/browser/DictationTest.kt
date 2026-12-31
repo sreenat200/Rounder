@@ -93,7 +93,7 @@ class DictationTest {
         touch(MotionEvent.ACTION_UP, -900f); pass(5000)
         assertEquals("", Browser.tabs.current!!.url)
         assertFalse(shows("never mind"))
-        assertTrue(shows("Search…"))
+        assertTrue(shows("Search or enter address"))
     }
 
     @Test fun `saying nothing goes nowhere`() {

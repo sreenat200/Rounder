@@ -356,7 +356,7 @@ class MainActivity : ComponentActivity() {
     private var barShown = true
     private var lastY = 0
     private var travelled = 0
-    private val barHeight get() = dp(56) + if (Browser.prefs.barOnTop) 0 else bottomInset
+    private val barHeight get() = dp(Bar.HEIGHT) + if (Browser.prefs.barOnTop) -dp(8) else bottomInset
     private val hidesSystemBars get() = fullscreen || pageFullscreen != null
     // The start page brings its own controls.
     private val barGone get() = onHome || hidesSystemBars || keyboard && overlays.isEmpty() || find.isOpen
@@ -368,7 +368,6 @@ class MainActivity : ComponentActivity() {
         root.setPadding(root.paddingLeft, if (hidesSystemBars) 0 else top, root.paddingRight, root.paddingBottom)
         bar.visibility = if (barGone) View.GONE else View.VISIBLE
         bar.layoutParams = (bar.layoutParams as FrameLayout.LayoutParams).apply { height = barHeight }
-        if (!onTop) bar.setPadding(bar.paddingLeft, 0, bar.paddingRight, bottomInset)
         val room = if (barGone) 0 else barHeight
         val floats = barFloats && room > 0
         stage.layoutParams = (stage.layoutParams as FrameLayout.LayoutParams).apply {
@@ -386,7 +385,7 @@ class MainActivity : ComponentActivity() {
         }
         home.setPadding(0, 0, 0, if (hidesSystemBars || home.reachesFoot) 0 else bottomInset)
         home.fit()
-        foot.setPadding(0, 0, 0, if (onHome && !onTop && !home.reachesFoot) bottomInset + dp(72) else if (onTop || barGone) bottomInset + dp(8) else barHeight + dp(4))
+        foot.setPadding(0, 0, 0, if (onHome && !onTop && !home.reachesFoot && Browser.prefs.homeStyle != "sky") bottomInset + dp(72) else if (onTop || barGone) bottomInset + dp(8) else barHeight + dp(4))
         slideTo(if (floats && !barShown) room.toFloat() else 0f, now = true)
     }
 

@@ -20,6 +20,7 @@ class HomeStyle(
     val back: Int, val surface: Int, val elevated: Int, val hover: Int, val border: Int, val strong: Int,
     val ink: Int, val soft: Int, val faint: Int, val dock: Int, val accent: Int, private val glow: Glow, val isDark: Boolean = true,
     private val colours: IntArray? = null, private val across: Boolean = false,
+    private val stops: FloatArray? = null,
 ) {
     /** A soft light behind everything. Sizes and places are parts of the screen. */
     class Glow(val colour: Int, val width: Float, val height: Float, val y: Float, val end: Float)
@@ -33,7 +34,7 @@ class HomeStyle(
 
         override fun onBoundsChange(bounds: android.graphics.Rect) {
             if (bounds.isEmpty) return
-            if (colours != null) fill.shader = LinearGradient(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), (if (across) bounds.top else bounds.bottom).toFloat(), colours, null, Shader.TileMode.CLAMP)
+            if (colours != null) fill.shader = LinearGradient(if (stops != null) bounds.exactCenterX() else bounds.left.toFloat(), bounds.top.toFloat(), if (stops != null) bounds.exactCenterX() - bounds.width() * 0.08f else bounds.right.toFloat(), (if (across) bounds.top else bounds.bottom).toFloat(), colours, stops, Shader.TileMode.CLAMP)
             paint.shader = RadialGradient(0f, 0f, 1f, intArrayOf(glow.colour, glow.colour and 0xFFFFFF), floatArrayOf(0f, glow.end), Shader.TileMode.CLAMP).apply {
                 setLocalMatrix(Matrix().apply {
                     setScale(glow.width * bounds.width(), glow.height * bounds.height())
@@ -56,10 +57,24 @@ class HomeStyle(
 
     companion object {
         private const val VIOLET = 0xFFA78BFA.toInt()
-        val STYLES = listOf("search" to "Search Sheet", "obsidian" to "Obsidian Dock", "swiss" to "Swiss Paper", "arc" to "Thumb Arc", "zen" to "Pure Zen", "spaces" to "Colour Spaces")
+        val STYLES = listOf("sky" to "Skylight", "search" to "Search Sheet", "obsidian" to "Obsidian Dock", "swiss" to "Swiss Paper", "arc" to "Thumb Arc", "zen" to "Pure Zen", "spaces" to "Colour Spaces")
         val ACCENTS = listOf("#E5E7EB" to "Monochrome Ice", "#6EE7B7" to "Mint Sage", "#60A5FA" to "Soft Cobalt", "#FBBF24" to "Warm Amber", "#F472B6" to "Rose Quartz")
 
         private fun white(part: Float) = (-1).alpha(part)
+
+        /** The sky at the end of the day, or at its start in the light theme. */
+        private fun sky(isPrivate: Boolean, light: Boolean): HomeStyle {
+            val colours = when {
+                isPrivate -> longArrayOf(0xFF0C0A1C, 0xFF1F1540, 0xFF3A2068, 0xFF5C3390)
+                light -> longArrayOf(0xFFCBDDFB, 0xFFDFDCF8, 0xFFF6DCE8, 0xFFFFDCC2)
+                else -> longArrayOf(0xFF171A45, 0xFF43307A, 0xFFA34A83, 0xFFE0805F)
+            }.map { it.toInt() }.toIntArray()
+            val ink = if (light) 0xFF2A2140.toInt() else -1
+            return HomeStyle(
+                colours[0], if (light) white(0.6f) else white(0.18f), white(0.3f), white(0.2f), ink.alpha(0f), ink.alpha(0.2f), ink, ink.alpha(if (light) 0.74f else 0.86f), ink.alpha(0.7f), -1,
+                if (isPrivate) 0xFF6D42B8.toInt() else 0xFFA34A83.toInt(), Glow(0, 1f, 1f, 0f, 1f), !light, colours, stops = floatArrayOf(0f, 0.36f, 0.7f, 1f),
+            )
+        }
 
         /** One light from side to side, behind the search panel. */
         private fun search(isPrivate: Boolean, light: Boolean): HomeStyle {
@@ -91,6 +106,7 @@ class HomeStyle(
         fun of(prefs: Prefs, isPrivate: Boolean): HomeStyle {
             val accent = runCatching { android.graphics.Color.parseColor(prefs.accent) }.getOrDefault(0xFFE5E7EB.toInt())
             val paper = !Look.now.isDark
+            if (prefs.homeStyle == "sky") return sky(isPrivate, paper && !isPrivate)
             if (prefs.homeStyle == "search") return search(isPrivate, paper && !isPrivate)
             if (prefs.homeStyle == "spaces") return spaces(if (isPrivate) "Private" else prefs.homeSpace, paper)
             return when {
@@ -107,12 +123,19 @@ class HomeStyle(
 
 fun Int.alpha(part: Float) = this and 0xFFFFFF or (Math.round(part * 255) shl 24)
 
-/** The start page's three typefaces. */
+/** The app's own typeface, and those that some start pages bring. */
 object Fonts {
     private val loaded = HashMap<Int, Typeface>()
     private fun get(context: Context, id: Int): Typeface = loaded.getOrPut(id) {
         try { context.resources.getFont(id) } catch (_: Resources.NotFoundException) { Typeface.DEFAULT }
     }
+
+    /** Figtree, in the weights of the design. */
+    fun app(context: Context, weight: Int = 400): Typeface = weights.getOrPut(weight) {
+        val family = get(context, R.font.app)
+        if (android.os.Build.VERSION.SDK_INT >= 28) Typeface.create(family, weight, false) else Typeface.create(family, if (weight >= 600) Typeface.BOLD else Typeface.NORMAL)
+    }
+    private val weights = HashMap<Int, Typeface>()
 
     fun sans(context: Context) = get(context, R.font.inter)
     fun mono(context: Context) = get(context, R.font.jetbrains_mono)

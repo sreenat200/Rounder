@@ -13,15 +13,17 @@ import android.widget.ScrollView
 
 /**
  * A tall rounded panel with one large field at its head and rows under it. The start page and the typing of an
- * address both use it, so the field stays in the same place when it is tapped.
+ * address both use it, so the field stays in the same place when it is tapped. With the [style] of Skylight there is
+ * no panel: a white field and rows, straight on the sky.
  */
 @SuppressLint("ViewConstructor")
-class SearchSheet(private val ui: MainActivity, private val look: Look) : LinearLayout(ui) {
+class SearchSheet(private val ui: MainActivity, private val look: Look, private val style: HomeStyle? = null) : LinearLayout(ui) {
     /** The field: what is typed or tapped goes first, and buttons after it. */
     val field = LinearLayout(ui).apply {
         gravity = Gravity.CENTER_VERTICAL
-        background = rounded(look.raised, dp(28f))
-        setPadding(dp(24), 0, dp(11), 0)
+        background = rounded(if (style != null) -1 else look.raised, dp(32f))
+        setPadding(dp(24), 0, dp(if (style != null) 9 else 11), 0)
+        if (style != null) elevation = dp(8f)
         clipChildren = false
     }
     private val scroll = ScrollView(ui).apply { isVerticalScrollBarEnabled = false; clipToPadding = false }
@@ -31,15 +33,16 @@ class SearchSheet(private val ui: MainActivity, private val look: Look) : Linear
 
     init {
         orientation = VERTICAL
+        clipChildren = false
         isClickable = true
-        background = rounded(look.card, 0f).apply { val r = context.dp(46f); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
-        addView(field, LayoutParams(MATCH_PARENT, dp(56)).apply { setMargins(dp(18), dp(18), dp(18), 0) })
+        if (style == null) background = rounded(look.card, 0f).apply { val r = context.dp(46f); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
+        addView(field, LayoutParams(MATCH_PARENT, dp(if (style != null) 64 else 56)).apply { setMargins(dp(18), dp(18), dp(18), 0) })
         addView(scroll, LayoutParams(MATCH_PARENT, 0, 1f))
     }
 
     fun rows(build: Body.() -> Unit) {
         scroll.removeAllViews()
-        scroll.addView(Body(ui, look, sides = 18).apply(build), MATCH_PARENT, WRAP_CONTENT)
+        scroll.addView(Body(ui, look, sides = if (style != null) 26 else 18).apply(build), MATCH_PARENT, WRAP_CONTENT)
         fit()
     }
 
@@ -50,7 +53,7 @@ class SearchSheet(private val ui: MainActivity, private val look: Look) : Linear
         /** The light above the panel. It gives way when there is little height. */
         fun room(ui: MainActivity): Int = ui.resources.configuration.screenHeightDp.let { ui.dp(if (it < 560) 8 else it * 245 / 1000) }
 
-        fun place(ui: MainActivity) = FrameLayout.LayoutParams(if (ui.resources.configuration.screenWidthDp > 700) ui.dp(640) else MATCH_PARENT, MATCH_PARENT, Gravity.CENTER_HORIZONTAL).apply { topMargin = room(ui) }
+        fun place(ui: MainActivity, room: Int = room(ui)) = FrameLayout.LayoutParams(if (ui.resources.configuration.screenWidthDp > 700) ui.dp(640) else MATCH_PARENT, MATCH_PARENT, Gravity.CENTER_HORIZONTAL).apply { topMargin = room }
     }
 }
 

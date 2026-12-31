@@ -27,7 +27,7 @@ import android.widget.TextClock
 import android.widget.TextView
 import java.time.LocalTime
 
-/** The start page, with its own row of controls at its foot. It comes in six styles. */
+/** The start page, with its own row of controls at its foot. It comes in seven styles. */
 @SuppressLint("ViewConstructor")
 class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
     private val prefs get() = Browser.prefs
@@ -71,6 +71,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         val column = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL }
         val middle = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL }
         val foot = when (prefs.homeStyle) {
+            "sky" -> sky(column, middle)
             "swiss" -> swiss(column, middle)
             "arc" -> arc(column, middle)
             "zen" -> zen(column, middle)
@@ -83,7 +84,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
             addView(FrameLayout(ui).apply { addView(middle, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM)) })
         }.let { if (prefs.homeStyle == "spaces" && !isPrivate) SideSwipe(ui) { by -> turn(by) }.apply { addView(it) } else it }
         column.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        column.addView(foot, if (prefs.barOnTop) 0 else column.childCount, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        column.addView(foot, if (prefs.barOnTop && prefs.homeStyle != "sky") 0 else column.childCount, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(column, LayoutParams(minOf(resources.displayMetrics.widthPixels, dp(600)), MATCH_PARENT, Gravity.CENTER_HORIZONTAL))
         cards?.let { row -> if (scrolled > 0) row.post { row.scrollX = scrolled } }
     }
@@ -106,7 +107,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         val panel = SearchSheet(ui, look)
         sheet = panel
         val mic = Mic(ui, 24, look.soft, look.ink, look.card, look.soft)
-        panel.field.addView(searchField(if (isPrivate) "Search privately…" else "Search…", 16f, font = Typeface.DEFAULT, ink = look.soft, mic = mic, room = 48), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        panel.field.addView(searchField(if (isPrivate) "Search privately…" else "Search…", 16f, font = Fonts.app(ui), ink = look.soft, mic = mic, room = 48), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         ui.privateButton(isPrivate, if (isPrivate) look.ink else look.soft)?.let(panel.field::addView)
         panel.rows {
             if (isPrivate) return@rows note(if (Browser.profile.isGuest) "Nothing you do as a guest is kept." else "Pages you open here aren't added to your history.")
@@ -115,6 +116,78 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
             if (childCount == 0 && prefs.homeShortcuts) for (one in Shortcuts.of(space)) row(one.name, site = one.url, onHold = { tileMenu(one) }) { open(one.url) }
         }
         addView(panel, SearchSheet.place(ui))
+    }
+
+    /** The last pages, a white field in reach of the thumb, and the shortcuts under it, on an evening sky. */
+    private fun sky(column: LinearLayout, middle: LinearLayout): View {
+        fun words(text: CharSequence, size: Float, colour: Int, weight: Int) = ui.label(text, size, colour, lines = 1).apply { typeface = Fonts.app(ui, weight) }
+        column.clipChildren = false
+        column.addView(row(26, 4, 0).apply {
+            setPadding(paddingLeft, paddingTop, dp(8), 0)
+            addView(clock(15f, "EEEE, d MMMM", font = Fonts.app(ui, 500)).apply { setTextColor(style.ink); letterSpacing = 0f }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(plainTabs(), dp(48), dp(48))
+            addView(plain(dots(), "Menu") { ui.openMenu() }, dp(48), dp(48))
+        })
+        sessionPill(column, 8)
+        middle.setPadding(0, dp(20), 0, dp(22))
+        val recent = if (isPrivate) emptyList() else recent()
+        if (recent.isNotEmpty()) middle.addView(words("Pick up where you left off", 15f, style.soft, 500).apply { setPadding(dp(26), 0, dp(26), dp(8)) })
+        for (visit in recent) middle.addView(LinearLayout(ui).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(62)
+            setPadding(dp(26), dp(6), dp(26), dp(6))
+            background = pressable(null, style.ink, dp(20f))
+            addView(SiteIcon(ui, skyLook(style)).apply { show(visit.url) }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(15) })
+            addView(LinearLayout(ui).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(words(titleOf(visit), 17.5f, style.ink, 600))
+                addView(words(siteOf(visit.url), 14f, style.soft, 400))
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            opens(this, visit)
+        })
+        if (isPrivate) middle.addView(words(if (Browser.profile.isGuest) "Nothing you do as a guest is kept" else "Pages you open here aren't kept", 15f, style.soft, 500).apply { gravity = Gravity.CENTER })
+        return LinearLayout(ui).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            addView(LinearLayout(ui).apply {
+                background = rounded(-1, dp(32f))
+                gravity = Gravity.CENTER_VERTICAL
+                elevation = dp(8f)
+                clipChildren = false
+                setPadding(dp(24), 0, dp(9), 0)
+                val mic = Mic(ui, 24, SKY_INK, style.accent, -1, SKY_SOFT)
+                addView(searchField(if (isPrivate) "Search privately" else "Search or enter address", 18f, font = Fonts.app(ui, 500), ink = SKY_SOFT, mic = mic, room = 48), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+                ui.privateButton(isPrivate, if (isPrivate) style.accent else SKY_INK)?.let(::addView)
+            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(64)).apply { setMargins(dp(18), 0, dp(18), dp(26)) })
+            if (prefs.homeShortcuts) addView(HorizontalScrollView(ui).apply {
+                cards = this
+                isHorizontalScrollBarEnabled = false
+                clipToPadding = false
+                setPadding(dp(17), 0, dp(17), 0)
+                addView(LinearLayout(ui).apply {
+                    // Part of the fifth one shows, so it is clear that the row goes on.
+                    val all = Shortcuts.of(space)
+                    val width = ((minOf(resources.displayMetrics.widthPixels, dp(600)) - dp(34)) / if (all.size < 4) 4f else 4.4f).toInt()
+                    for (one in all) addView(spot(one.name, glyph(one), width) { open(one.url) }.apply { setOnLongClickListener { tileMenu(one); true } })
+                    addView(spot("Add", glyph(R.drawable.home_add, 24), width, "Add a shortcut") { add() })
+                })
+            }, MATCH_PARENT, WRAP_CONTENT)
+            // The search stays well clear of the foot of the screen, unless there is little room.
+            val high = resources.configuration.screenHeightDp
+            addView(View(ui), MATCH_PARENT, dp(if (high < 560) 12 else high * 10 / 100))
+        }
+    }
+
+    private fun spot(name: String, icon: View, width: Int, spoken: String = name, action: () -> Unit) = LinearLayout(ui).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        layoutParams = LinearLayout.LayoutParams(width, WRAP_CONTENT)
+        addView(FrameLayout(ui).apply {
+            background = rounded(style.surface, dp(22f))
+            addView(icon, LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        }, dp(62), dp(62))
+        addView(ui.label(name, 13.5f, style.ink, lines = 1).apply { typeface = Fonts.app(ui, 500); gravity = Gravity.CENTER; setPadding(dp(4), dp(8), dp(4), dp(4)) })
+        touchable(this, spoken, action)
     }
 
     // The other styles. Each fills the top and the middle, and returns its foot.
@@ -440,6 +513,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         column.addView(text(if (guest) "Guest session active" else "Private session active", 10.5f, if (style.isDark) 0xFFDDD6FE.toInt() else 0xFF5B21B6.toInt(), 500).apply {
             setPadding(dp(12), dp(5), dp(12), dp(5))
             background = rounded(0x29A78BFA, dp(99f), dp(1), 0x4DA78BFA)
+            if (prefs.homeStyle == "sky") { typeface = Fonts.app(ui, 600); textSize = 13f; letterSpacing = 0f }
             touchable(this) {
                 ui.sheet(if (guest) "Guest" else "Private tab", Look.of(tab)) {
                     note(if (guest) "Nothing you do here is kept, and your own bookmarks and passwords are out of sight. Leaving guest mode clears everything."
@@ -614,7 +688,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         mic: Mic = Mic(ui, 15, style.soft, style.accent, style.back, style.faint), room: Int = 44,
     ) = SwipeArea(ui).apply {
         this@Home.hint = hint
-        val label = ui.homeText(hint, size, ink, if (ink == style.ink) 500 else 400, font).apply { gravity = Gravity.CENTER_VERTICAL; if (font == Typeface.DEFAULT) letterSpacing = 0f }
+        val label = ui.homeText(hint, size, ink, if (ink == style.ink) 500 else 400, font).apply { gravity = Gravity.CENTER_VERTICAL; if (font === Fonts.app(ui) || font === Fonts.app(ui, 500)) letterSpacing = 0f }
         words = label
         hintColour = ink
         this@Home.mic = mic

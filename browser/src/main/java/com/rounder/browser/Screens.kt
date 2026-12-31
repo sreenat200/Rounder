@@ -26,7 +26,7 @@ abstract class Overlay(val ui: MainActivity, val look: Look) : FrameLayout(ui) {
 class Screen(ui: MainActivity, private val title: String, look: Look, private val actions: LinearLayout.(Screen) -> Unit, private val build: Body.(Screen) -> Unit) : Overlay(ui, look) {
     private val scroll = ScrollView(ui).apply { isVerticalScrollBarEnabled = false; clipToPadding = false }
     private val buttons = LinearLayout(ui)
-    private val small = ui.label(title, 20f, look.ink, lines = 1).apply { setPadding(dp(8), 0, dp(8), 0); alpha = 0f; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+    private val small = ui.label(title, 19f, look.ink, bold = true, lines = 1).apply { setPadding(dp(8), 0, dp(8), 0); alpha = 0f; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
 
     init {
         setBackgroundColor(look.back)
@@ -53,7 +53,9 @@ class Screen(ui: MainActivity, private val title: String, look: Look, private va
         val width = if (resources.configuration.screenWidthDp > 700) dp(640) else MATCH_PARENT
         scroll.addView(FrameLayout(ui).apply { addView(LinearLayout(ui).apply {
             orientation = LinearLayout.VERTICAL
-            addView(ui.label(title, 28f, look.ink, lines = 2).apply {
+            addView(ui.label(title, 31f, look.ink, lines = 2).apply {
+                typeface = Fonts.app(ui, 700)
+                letterSpacing = -0.02f
                 setPadding(dp(16), dp(34), dp(16), dp(18))
                 isAccessibilityHeading = true
             })
@@ -92,7 +94,7 @@ class Sheet(ui: MainActivity, title: String?, look: Look, build: Body.(close: ()
     init {
         addView(shade, MATCH_PARENT, MATCH_PARENT)
         panel.addView(View(ui).apply { background = rounded(look.line, dp(2f)) }, LinearLayout.LayoutParams(dp(36), dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(10); bottomMargin = dp(8) })
-        if (title != null) panel.addView(ui.label(title, 22f, look.ink, lines = 2).apply {
+        if (title != null) panel.addView(ui.label(title, 22f, look.ink, bold = true, lines = 2).apply {
             setPadding(dp(24), dp(14), dp(24), dp(12))
             isAccessibilityHeading = true
         })

@@ -23,7 +23,7 @@ class Body(val ui: MainActivity, val look: Look, val sides: Int = 16) : LinearLa
     }
 
     fun section(title: String) {
-        addView(ui.label(title, 14f, look.soft).apply {
+        addView(ui.label(title, 14.5f, look.soft).apply { typeface = Fonts.app(ui, 500) }.apply {
             setPadding(edge, dp(if (this@Body.childCount == 0) 8 else 28), edge, dp(8))
             isAccessibilityHeading = true
         }, MATCH_PARENT, WRAP_CONTENT)
@@ -43,14 +43,14 @@ class Body(val ui: MainActivity, val look: Look, val sides: Int = 16) : LinearLa
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(40), dp(88), dp(40), dp(40))
             addView(ui.iconView(icon, look.soft), dp(36), dp(36))
-            addView(ui.label(title, 20f, look.ink).apply { gravity = Gravity.CENTER; setPadding(0, dp(18), 0, dp(6)) })
+            addView(ui.label(title, 21f, look.ink, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, dp(18), 0, dp(6)) })
             addView(ui.label(about, 15f, look.soft).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.15f) })
         }, MATCH_PARENT, WRAP_CONTENT)
     }
 
     @SuppressLint("ClickableViewAccessibility")
     fun row(
-        title: String, about: String? = null, icon: Int = 0, site: String? = null, danger: Boolean = false, chosen: Boolean? = null,
+        title: CharSequence, about: String? = null, icon: Int = 0, site: String? = null, danger: Boolean = false, chosen: Boolean? = null,
         end: View? = null, onHold: (() -> Unit)? = null, onClick: (() -> Unit)? = null,
     ): LinearLayout {
         val ink = if (danger) if (look.isDark) Look.DANGER_DARK else Look.DANGER_LIGHT else look.ink
@@ -62,7 +62,7 @@ class Body(val ui: MainActivity, val look: Look, val sides: Int = 16) : LinearLa
             if (site != null) addView(SiteIcon(ui, look, round = true).apply { show(site) }, LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(16) })
             addView(LinearLayout(ui).apply {
                 orientation = VERTICAL
-                addView(ui.label(title, 16f, ink, lines = if (site != null) 1 else 2))
+                addView(ui.label(title, 16.5f, ink, lines = if (site != null) 1 else 2).apply { typeface = Fonts.app(ui, 500) })
                 if (!about.isNullOrEmpty()) addView(ui.label(about, 14f, look.soft, lines = if (site != null) 1 else 6).apply { setPadding(0, dp(2), 0, 0) })
             }, LayoutParams(0, WRAP_CONTENT, 1f))
             if (chosen != null) {

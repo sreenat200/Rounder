@@ -18,21 +18,32 @@ import org.json.JSONArray
 import org.mozilla.geckoview.GeckoWebExecutor
 import org.mozilla.geckoview.WebRequest
 
+const val SKY_INK = 0xFF2A2140.toInt()
+const val SKY_SOFT = 0xFF6A6080.toInt()
+
+/** Rows that lie straight on the sky. */
+fun skyLook(style: HomeStyle) = Look(style.back, style.surface, style.elevated, style.ink, style.soft, style.strong, style.isDark)
+
 /** Typing an address or a search, on the same panel as the start page, with the best answer right under the field. */
 @SuppressLint("ViewConstructor")
 class AddressPanel(ui: MainActivity, private val tab: Tab) : Overlay(ui, Look.of(tab)), Dictation.Heard {
     val style = HomeStyle.of(Browser.prefs, tab.isPrivate)
     private val light = style.backdrop()
-    private val panel = SearchSheet(ui, look)
+    private val sky = Browser.prefs.homeStyle == "sky"
+    private val rowLook = if (sky) skyLook(style) else look
+    private val panel = SearchSheet(ui, rowLook, style.takeIf { sky })
+    private val ink = if (sky) SKY_INK else look.ink
+    private val soft = if (sky) SKY_SOFT else look.soft
     private val address = if (tab.url.startsWith("file:")) "" else tab.url
-    private val quiet = if (tab.isPrivate) "Search privately…" else "Search…"
+    private val quiet = if (tab.isPrivate) "Search privately" + (if (sky) "" else "…") else if (sky) "Search or enter address" else "Search…"
     private val input = EditText(ui).apply {
         setText(address)
         hint = quiet
         contentDescription = "Search or type an address"
-        textSize = 16f
-        setTextColor(look.ink)
-        setHintTextColor(look.soft)
+        textSize = if (sky) 18f else 16f
+        typeface = Fonts.app(ui, 500)
+        setTextColor(ink)
+        setHintTextColor(soft)
         blueCursor()
         background = null
         isSingleLine = true
@@ -41,9 +52,9 @@ class AddressPanel(ui: MainActivity, private val tab: Tab) : Overlay(ui, Look.of
         setPadding(0, 0, dp(4), 0)
         setSelectAllOnFocus(true)
     }
-    private val clear = ui.iconButton(R.drawable.ic_close, "Clear", look.soft) { input.setText("") }
-    private val mic = Mic(ui, 24, look.soft, look.ink, look.card, look.soft)
-    private val eyes = ui.privateButton(tab.isPrivate, if (tab.isPrivate) look.ink else look.soft) { ui.close(this); ui.editAddress() }
+    private val clear = ui.iconButton(R.drawable.ic_close, "Clear", ink) { input.setText("") }
+    private val mic = if (sky) Mic(ui, 24, ink, style.accent, -1, soft) else Mic(ui, 24, look.soft, look.ink, look.card, look.soft)
+    private val eyes = ui.privateButton(tab.isPrivate, if (sky && tab.isPrivate) style.accent else if (sky || tab.isPrivate) ink else soft) { ui.close(this); ui.editAddress() }
     private var asked = 0
 
     init {
@@ -53,7 +64,7 @@ class AddressPanel(ui: MainActivity, private val tab: Tab) : Overlay(ui, Look.of
         panel.field.addView(mic, dp(48), MATCH_PARENT)
         eyes?.let(panel.field::addView)
         panel.field.addView(clear)
-        addView(panel, SearchSheet.place(ui))
+        addView(panel, if (sky) SearchSheet.place(ui, dp(24)) else SearchSheet.place(ui))
         input.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -116,11 +127,18 @@ class AddressPanel(ui: MainActivity, private val tab: Tab) : Overlay(ui, Look.of
         for (action in actions) rows += { row(action.name, "In this app", action.icon) { ui.close(this@AddressPanel); action.action() } }
         show(rows)
         if (Browser.prefs.suggestions && !tab.isPrivate && typed.length in 2..80 && "://" !in typed) postDelayed({
-            if (turn == asked) searches(typed) { words -> if (turn == asked) show(words.take(5).map(::found) + rows) }
+            if (turn == asked) searches(typed) { words -> if (turn == asked) show(words.take(5).map { found(it, typed) } + rows) }
         }, 160)
     }
 
-    private fun found(words: String): Body.() -> Unit = { row(words, icon = R.drawable.ic_search) { go(words) } }
+    /** What was typed stays light, so the eye goes to what differs. */
+    private fun found(words: String, typed: String): Body.() -> Unit = {
+        val shown = android.text.SpannableString(words)
+        val from = if (words.startsWith(typed, ignoreCase = true)) typed.length else words.length
+        val bold = if (android.os.Build.VERSION.SDK_INT >= 28) android.text.style.TypefaceSpan(Fonts.app(ui, 700)) else android.text.style.StyleSpan(android.graphics.Typeface.BOLD)
+        shown.setSpan(bold, from, words.length, 0)
+        row(shown, icon = R.drawable.ic_search) { go(words) }
+    }
 
     private fun show(rows: List<Body.() -> Unit>) = panel.rows { for (add in rows) add() }
 
