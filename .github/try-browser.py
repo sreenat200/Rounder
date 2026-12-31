@@ -469,14 +469,29 @@ def beep():
 
 def talk():
     """Real words, said to the phone while the microphone is held, with a pause in the middle."""
+    import threading
     shell(f"pm grant {APP} android.permission.RECORD_AUDIO")
-    say = lambda words: subprocess.run(f'espeak-ng -v en-us -s 140 -w say.wav "{words}" && paplay --device=voice say.wav', shell=True)
+    import glob, grpc
+    proto = glob.glob(os.environ["ANDROID_HOME"] + "/emulator/lib/emulator_controller.proto")[0]
+    subprocess.run([sys.executable, "-m", "grpc_tools.protoc", "-I" + os.path.dirname(proto), "--python_out=.", "--grpc_python_out=.", proto], check=True)
+    sys.path.insert(0, "."); import emulator_controller_pb2 as pb, emulator_controller_pb2_grpc as rpc
+    phone = rpc.EmulatorControllerStub(grpc.insecure_channel("localhost:8554"))
+    def say(words):
+        subprocess.run(f'espeak-ng -v en-us -s 140 -w say.wav "{words}" && sox say.wav -r 16000 -c 1 -b 16 -e signed say.raw', shell=True, check=True)
+        sound = open("say.raw", "rb").read(); print("TALK says", words, len(sound) / 32000, "s")
+        def parts():
+            begun = time.time()
+            for n, at in enumerate(range(0, len(sound), 9600)):
+                yield pb.AudioPacket(format=pb.AudioFormat(samplingRate=16000, channels=pb.AudioFormat.Mono, format=pb.AudioFormat.AUD_FMT_S16), audio=sound[at:at + 9600])
+                time.sleep(max(0, begun + (n + 1) * .3 - time.time() - .05))
+        try: phone.injectAudio(parts())
+        except grpc.RpcError as wrong: print("TALK rpc", wrong.code(), wrong.details())
     for turn in range(2):
         x, y = find("Hold to talk"); held = subprocess.Popen(["adb", "shell", "input", "swipe", str(x), str(y), str(x), str(y), "13000"])
-        time.sleep(1.5); say("weather in London"); shot(f"talk-{turn}-1", clear=False); time.sleep(2.5); shot(f"talk-{turn}-2", clear=False); say("tomorrow morning"); shot(f"talk-{turn}-3", clear=False)
+        time.sleep(1.5); threading.Timer(1.2, lambda t=turn: shot(f"talk-{t}-1", clear=False)).start(); say("weather in London"); time.sleep(2.5); shot(f"talk-{turn}-2", clear=False); say("tomorrow morning"); shot(f"talk-{turn}-3", clear=False)
         held.wait(); time.sleep(7); shot(f"talk-{turn}-4", clear=False)
         if not find("Hold to talk"): break
-    print("TALK", [n.get("text") for n in nodes() if n.get("text")][:12]); print("TALK log", [l[-200:] for l in shell("logcat -d").splitlines() if re.search(r"SpeechRecogn|RecognitionService|GoogleTTSRecog|SODA|OnDeviceRecog", l)][-25:])
+    print("TALK", [n.get("text") for n in nodes() if n.get("text")][:12]); print("TALK log", [l[-200:] for l in shell("logcat -d").splitlines() if re.search(r"SpeechRecogn|RecognitionService|GoogleTTSRecog|SODA|S3|OnDeviceRecog|googletts", l)][-25:])
     audio = shell("dumpsys audio"); print("TALK rec", re.findall(r".* rec (?:start|stop|update).*", audio)[-8:])
     assert not find("Hold to talk"), "nothing was searched for"
 
