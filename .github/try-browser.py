@@ -312,6 +312,28 @@ def foot():
         swipe(540, 900, 540, 1500); time.sleep(1.5); shot("foot" + name.replace("/", "-") + "-back")
 
 
+def first():
+    """The first page after a start shows by itself, time after time."""
+    import http.server, threading
+    class Page(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers()
+            self.wfile.write(b"<!doctype html><meta name=viewport content='width=device-width'><title>Page</title><body style='background:#fff'><p>Some words</p>")
+        def log_message(self, *words): pass
+    server = http.server.ThreadingHTTPServer(("0.0.0.0", 8124), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    blank = 0
+    for turn in range(10):
+        shell(f"pm clear {APP}"); shell(f"am start -W -n {APP}/.MainActivity"); time.sleep(1 + turn % 4)
+        adb("reverse", "tcp:8124", "tcp:8124"); go("http://localhost:8124/", 6)
+        image = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", binary=True))).convert("RGB")
+        seen = image.getpixel((540, 1200)) == (255, 255, 255); blank += not seen
+        print("FIRST", turn, seen, flush=True)
+        if not seen: shot(f"blank-{turn}")
+    print("FIRST blank", blank, "of 10", flush=True)
+    assert not blank, f"{blank} of 10 stayed blank"
+
+
 def phone():
     """Restarts the app: tabs come back, and nothing is left on in the background."""
     shell(f"am force-stop {APP}"); time.sleep(1)
@@ -320,7 +342,7 @@ def phone():
     print(re.findall(r"(?:Total frames|Janky frames|\d+th percentile).*", shell(f"dumpsys gfxinfo {APP}"))[:8])
 
 
-STEPS = [start, typing, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, phone]
+STEPS = [start, typing, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, phone]
 
 print(adb("install", "-r", "-g", sys.argv[1], limit=170))
 adb("logcat", "-c")
