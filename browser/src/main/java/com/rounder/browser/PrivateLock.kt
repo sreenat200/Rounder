@@ -30,7 +30,7 @@ class PrivateLock(private val ui: MainActivity) : FrameLayout(ui) {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             addView(ui.iconView(if (whole) R.drawable.ic_lock else R.drawable.ic_mask, look.ink), dp(36), dp(36))
-            addView(title)
+            addView(title, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
             addView(ui.pillButton("Unlock", look, true) { ask() }, dp(200), dp(50))
             addView(other, LinearLayout.LayoutParams(dp(200), dp(50)).apply { topMargin = dp(12) })
         }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))

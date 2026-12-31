@@ -151,7 +151,6 @@ class ScreensTest {
     }
 
     @Test fun listening() {
-        fun every(view: android.view.View): List<android.view.View> = listOf(view) + if (view is android.view.ViewGroup) (0 until view.childCount).flatMap { every(view.getChildAt(it)) } else emptyList()
         for ((style, _) in HomeStyle.STYLES) {
             Browser.prefs.homeStyle = style; open()
             val home = every(ui.window.decorView).filterIsInstance<Home>().first()
@@ -163,6 +162,37 @@ class ScreensTest {
         ui.openSettings("Appearance"); shot("clock-off-settings"); ui.closeAllScreens()
         ui.editAddress(); every(ui.window.decorView).filterIsInstance<AddressPanel>().first().run { onListening("", false); onLoudness(0.8f) }; shot("mic-typing")
         Browser.prefs.homeClock = true
+    }
+
+    private fun every(view: View): List<View> = listOf(view) + if (view is android.view.ViewGroup) (0 until view.childCount).flatMap { every(view.getChildAt(it)) } else emptyList()
+    private fun named(words: String) = every(ui.window.decorView).last { it.isShown && it.contentDescription?.startsWith(words) == true }
+
+    @Test fun engines() {
+        someData()
+        for (style in listOf("clock", "search", "swiss")) {
+            Browser.prefs.homeStyle = style; open()
+            ui.editAddress(); shot("engine-$style")
+            named("Search engine").performClick(); shot("engine-$style-list")
+            every(ui.window.decorView).filterIsInstance<android.widget.TextView>().last { it.isShown && it.text.toString() == "Google" }.let { (it.parent.parent as View).performClick() }
+            shot("engine-$style-google")
+            org.junit.Assert.assertEquals("google", Browser.prefs.search)
+            Browser.prefs.search = "duckduckgo"
+            ui.closeAllScreens()
+        }
+        Browser.prefs.theme = "light"; Browser.prefs.homeStyle = "quiet"; open(); ui.editAddress(); named("Search engine").performClick(); shot("engine-light-list")
+    }
+
+    @Test fun lock() {
+        Browser.prefs.lockAll = true
+        PrivateLock.startAgain()
+        // The phone is set up with a PIN, or there would be nothing to ask for.
+        org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication().getSystemService(android.app.KeyguardManager::class.java)).setIsDeviceSecure(true)
+        open(); shot("locked")
+        ui.openSettings(); shot("locked-settings")
+        val lock = every(ui.window.decorView).filterIsInstance<PrivateLock>().single()
+        org.junit.Assert.assertTrue(lock.covers)
+        Browser.prefs.lockAll = false
+        PrivateLock.startAgain()
     }
 
     @Test fun page() {
@@ -198,7 +228,7 @@ class ScreensTest {
             "downloads" to { openDownloads() }, "offline" to { openOffline() }, "passwords" to { openPasswords() }, "profiles" to { openProfiles() },
             "tools" to { openTools() }, "automations" to { openAutomations() }, "automation" to { openAutomation(Automations.all.first()) }, "schedule" to { openSchedule() },
             "sync" to { openSync() }, "remote" to { openRemote() }, "settings" to { openSettings() }, "help" to { openHelp() }, "about" to { openAbout() },
-        ) + listOf("General", "Appearance", "Privacy", "Sites", "Connection", "Accessibility").map { section -> "settings-$section" to fun MainActivity.() { openSettings(section) } }
+        ) + listOf("General", "Appearance", "Privacy", "Security", "Sites", "Connection", "Accessibility").map { section -> "settings-$section" to fun MainActivity.() { openSettings(section) } }
         for ((name, show) in all) { ui.show(); shot(name); ui.closeAllScreens(); settle() }
     }
 }

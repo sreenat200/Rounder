@@ -129,4 +129,101 @@ class DataTest {
         assertEquals("1.10" to "https://x/3", newestRelease(json))
         assertNull(newestRelease("[]"))
     }
+
+    @Test fun `what is encrypted can only be read here, and comes back whole`() {
+        Browser.key = { key }
+        Safe.forget()
+        Browser.start(app)
+        val plain = app.getDatabasePath("store-main")
+        val locked = File(app.filesDir, "profile-main/store")
+        Browser.store.visited("https://secret-place.example/ಮೈಸೂರು", 5)
+        Browser.store.titled("https://secret-place.example/ಮೈಸೂರು", "Café — a title")
+        Browser.store.addBookmark("https://kept.example/", "Kept", "Work", 7)
+        Browser.store.removeBookmark("https://gone.example/", 8)
+        val id = Browser.store.addDownload("https://a.com/x.pdf", "x.pdf", "application/pdf")
+        Browser.tabs.add(Tab(Browser.profile, false).apply { url = "https://tab-secret.example/"; title = "T" })
+        Browser.tabs.save()
+        val before = Browser.store.everything()
+        val tabs = File(app.filesDir, "profile-main/tabs")
+        assertTrue("tab-secret" in tabs.readText())
+
+        assertTrue(Browser.encrypt(true))
+        assertFalse("the open copy is gone", plain.exists())
+        for (file in app.filesDir.walk().filter { it.isFile }) file.readText(Charsets.ISO_8859_1).let { assertFalse(file.name, "secret" in it || "kept.example" in it) }
+        assertTrue(before.contentEquals(Browser.store.everything()))
+        assertEquals("Café — a title", Browser.store.history().single().title)
+
+        // It goes on working, also after the app was closed.
+        Browser.store.visited("https://later.example/", 9)
+        Browser.store.close()
+        Browser.prefs.reset()
+        assertTrue("a reset leaves the files as they are", Browser.prefs.encrypt)
+        Safe.forget()
+        Browser.start(app)
+        assertFalse(plain.exists())
+        assertEquals(listOf("https://later.example/", "https://secret-place.example/ಮೈಸೂರು"), Browser.store.history().map { it.url })
+        assertEquals(id, Browser.store.downloads().single().id)
+        assertEquals("https://tab-secret.example/", Browser.tabs.all.single().url)
+        assertEquals(mapOf("https://gone.example/" to 8L), Browser.store.removed("bookmark"))
+
+        assertTrue(Browser.encrypt(false))
+        assertFalse(locked.exists())
+        assertEquals(2, Browser.store.history().size)
+        assertTrue("tab-secret" in tabs.readText())
+        Browser.store.close()
+        Browser.start(app)
+        assertEquals("Kept", Browser.store.bookmarks().single().title)
+    }
+
+    @Test fun `a phone key that fails for a moment loses nothing`() {
+        Browser.key = { key }
+        Safe.forget()
+        Browser.start(app)
+        Browser.store.addBookmark("https://kept.example/", "Kept")
+        assertTrue(Browser.encrypt(true))
+        Browser.store.close()
+        Safe.forget()
+        Browser.key = { throw java.security.ProviderException("busy") }
+        Browser.start(app)
+        assertEquals(0, Browser.store.bookmarks().size)
+        Browser.store.addBookmark("https://new.example/", "New")
+        Browser.store.close()
+        Browser.key = { key }
+        Safe.forget()
+        Browser.start(app)
+        assertEquals("nothing was written over it", "Kept", Browser.store.bookmarks().single().title)
+        assertTrue(Browser.encrypt(false))
+    }
+
+    @Test fun `failing to encrypt changes nothing`() {
+        Browser.key = { throw java.security.ProviderException("none") }
+        Safe.forget()
+        Browser.start(app)
+        Browser.store.addBookmark("https://kept.example/", "Kept")
+        assertFalse(Browser.encrypt(true))
+        assertFalse(Browser.prefs.encrypt)
+        assertEquals("Kept", Browser.store.bookmarks().single().title)
+    }
+
+    @Test fun `high security moves the settings and puts them back`() {
+        Browser.key = { key }
+        Browser.start(app)
+        val prefs = Browser.prefs
+        prefs.tracking = "off"; prefs.dns = "prefer"; prefs.httpsOnly = "private"; prefs.cookies = "all"
+        HighSecurity.set(true)
+        assertEquals(listOf("strict", "only", "always", "separate"), listOf(prefs.tracking, prefs.dns, prefs.httpsOnly, prefs.cookies))
+        prefs.dns = "off" // chosen since, so it stays
+        HighSecurity.set(false)
+        assertEquals(listOf("off", "off", "private", "all"), listOf(prefs.tracking, prefs.dns, prefs.httpsOnly, prefs.cookies))
+    }
+
+    @Test fun `sync files from before still open`() {
+        val locked = PasswordLock.lock("pass", "hello".toByteArray())
+        assertEquals("RBS2", String(locked.copyOf(4)))
+        assertEquals("hello", String(PasswordLock.unlock("pass", locked)))
+        val salt = ByteArray(16) { it.toByte() }
+        val old = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(javax.crypto.spec.PBEKeySpec("pass".toCharArray(), salt, 310_000, 256)).encoded
+        assertEquals("hi", String(PasswordLock.unlock("pass", "RBS1".toByteArray() + salt + seal(javax.crypto.spec.SecretKeySpec(old, "AES"), "hi".toByteArray()))))
+        assertThrows(GeneralSecurityException::class.java) { PasswordLock.unlock("wrong", locked) }
+    }
 }

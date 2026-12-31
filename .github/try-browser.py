@@ -516,6 +516,61 @@ def talk():
     assert max(right["parts"], right["whole"]) >= right["beeping"] - 1, "the silent way understands less"
 
 
+def engines():
+    """Another search engine, chosen in the field."""
+    tap("Search or enter address", wait=2); shot("engine", clear=False)
+    tap("Search engine: ", exact=False, wait=1.5); shot("engine-list", clear=False)
+    tap("Google", wait=1.5); shot("engine-google", clear=False)
+    type_text("mysore palace"); time.sleep(1); shell("input keyevent ENTER"); time.sleep(9); shot("engine-found")
+    print("ENGINE", [n.get("text") for n in nodes() if "google" in n.get("text", "").lower()][:3])
+    assert find("google", exact=False), "Google wasn't asked"
+    back(2); shell(f"am force-stop {APP}"); shell(f"am start -W -n {APP}/.MainActivity"); time.sleep(4)
+
+
+def secure():
+    """How the connection to a server that tells is locked, and pages with high security on."""
+    def trace(name):
+        go("https://www.cloudflare.com/cdn-cgi/trace?" + name, wait=9); shot("trace-" + name)
+        text = " ".join(n.get("text", "") + " " + n.get("content-desc", "") for n in nodes())
+        print("TRACE", name, re.findall(r"\b(?:tls|kex|sni|http|warp)=\S+", text))
+        print("PROCESSES", name, [l.split()[0] + " " + l.split()[-1] for l in shell("ps -A").splitlines() if APP in l])
+    trace("ordinary")
+    settings("Security"); shot("security")
+    tap("High security", wait=1, top=True); shot("security-on")
+    tap("Restart", wait=9); shot("security-restarted")
+    trace("high")
+    for n, url in enumerate(["https://en.wikipedia.org/wiki/Moon", "https://m.youtube.com/", "https://www.onlinesbi.sbi/", "https://www.irctc.co.in/nget/train-search", "https://browserleaks.com/webrtc"]):
+        go(url, wait=14); shot(f"high-{n}")
+    print("CRASH", [l for l in shell("logcat -d -b crash").splitlines() if APP in l][:6])
+
+
+def locked():
+    """What is kept is unreadable, comes back after a restart, and the whole browser can be locked."""
+    adb("root"); time.sleep(4); adb("wait-for-device")
+    own = f"/data/data/{APP}"
+    def traces(): # the engine keeps its own things in files/mozilla, which this isn't about
+        return shell(f"grep -rl -a 'wikipedia' {own}/files {own}/databases {own}/cache/tab-* 2>/dev/null | grep -v /mozilla/; ls {own}/databases {own}/files/icons | head -20").split()
+    go("https://en.wikipedia.org/wiki/Moon", wait=10); shell("input keyevent HOME"); time.sleep(3); print("KEPT open", traces())
+    shell(f"am start -n {APP}/.MainActivity"); time.sleep(2)
+    settings("Security"); tap("Encrypt what I do", wait=3, top=True); shot("encrypted")
+    shell("input keyevent HOME"); time.sleep(3); after = traces(); print("KEPT locked", after); print(shell(f"ls -l {own}/files/profile-main {own}/files; head -c 60 {own}/files/profile-main/store | xxd | head -3"))
+    assert not any("store-main" in f or "profile-main" in f or "wikipedia" in f for f in after), "something is still readable"
+    shell(f"am force-stop {APP}"); print(shell(f"am start -W -n {APP}/.MainActivity")); time.sleep(6); shot("encrypted-again")
+    menu("History", wait=2); shot("encrypted-history"); assert find("Moon", exact=False, top=True), "the history is gone"
+    back(1)
+    shell("locksettings set-pin 1234"); time.sleep(2)
+    settings("Security"); tap("Lock the browser", wait=3, top=True); shot("lock-ask", clear=False)
+    def pin(): shell("input text 1234"); time.sleep(1); shell("input keyevent ENTER"); time.sleep(3)
+    pin(); shot("lock-on")
+    shell("input keyevent HOME"); time.sleep(8); shell(f"am start -n {APP}/.MainActivity"); time.sleep(4); shot("lock-back", clear=False)
+    shell("input keyevent BACK"); time.sleep(2); shot("lock-refused", clear=False)
+    assert find("The browser is locked") and not find("Menu"), "it can be used without the PIN"
+    tap("Unlock", wait=3); pin(); shot("lock-open"); assert not find("The browser is locked"), "it stays locked"
+    shell(f"am force-stop {APP}"); shell(f"am start -W -n {APP}/.MainActivity"); time.sleep(5); shot("lock-start", clear=False)
+    shell("input keyevent BACK"); time.sleep(2); assert find("The browser is locked"), "a fresh start isn't locked"
+    shell("locksettings clear --old 1234")
+
+
 def viewfinder():
     """The camera's picture shows behind the square, with no code to be found."""
     shell(f"pm grant {APP} android.permission.CAMERA")
