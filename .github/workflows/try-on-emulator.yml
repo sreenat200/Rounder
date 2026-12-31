@@ -48,7 +48,7 @@ jobs:
           ram-size: 6144M
           disable-animations: false
           # For the scanner: a room to look at, with a QR code hanging right in front of the camera.
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim ${{ contains(inputs.browser, 'scan') && '-camera-back virtualscene' || '' }}
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim ${{ (contains(inputs.browser, 'scan') || contains(inputs.browser, 'viewfinder')) && '-camera-back virtualscene' || '' }}
           pre-emulator-launch-script: python3 .github/hang-code.py
           script: if [ -n "$BROWSER" ]; then python3 .github/try-browser.py browser/build/outputs/apk/release/browser-x86_64-release.apk $BROWSER; elif [ "$OWN" = true ]; then bash .github/try-own-website.sh app/build/outputs/apk/release/app-x86_64-release.apk; else bash .github/try-on-emulator.sh app/build/outputs/apk/release/app-x86_64-release.apk "$SERVICES"; fi
         env:

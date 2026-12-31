@@ -450,7 +450,18 @@ def phone():
     print(re.findall(r"(?:Total frames|Janky frames|\d+th percentile).*", shell(f"dumpsys gfxinfo {APP}"))[:8])
 
 
-STEPS = [start, typing, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, again, webgpu, scan, icon, phone]
+def viewfinder():
+    """The camera's picture shows behind the square, with no code to be found."""
+    shell(f"pm grant {APP} android.permission.CAMERA")
+    tap("Scan a QR code", wait=2); shot("view-2", clear=False); time.sleep(3); shot("view-5", clear=False); time.sleep(4); shot("view-9", clear=False)
+    picture = Image.open("shots/view-9.png").convert("L"); w, h = picture.size
+    inside = picture.crop((int(w * .25), int(h * .36), int(w * .75), int(h * .56)))
+    print("VIEW light", inside.getextrema(), "camera", re.findall(r"Camera ID: \S+|Device \S+ is open|Client package name: \S+|Client Package Name: \S+", shell("dumpsys media.camera"))[:6])
+    print("VIEW log", [l[-220:] for l in shell("logcat -d").splitlines() if re.search(r"CameraX|PreviewView|Camera2|TextureView", l) and re.search(r" [WE] ", l)][-8:])
+    assert inside.getextrema()[1] > 30, "only black behind the square"
+
+
+STEPS = [start, typing, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, again, webgpu, scan, viewfinder, icon, phone]
 
 print(adb("install", "-r", "-g", sys.argv[1], limit=170))
 adb("logcat", "-c")
