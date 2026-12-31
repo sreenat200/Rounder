@@ -338,6 +338,12 @@ def first():
     assert not stuck, f"{stuck} of 10 stayed blank"
 
 
+def icon():
+    """The app's icon, as the phone itself shows it."""
+    shell(f"am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:{APP}"); time.sleep(4); shot("icon-settings")
+    shell("input keyevent HOME"); time.sleep(3); swipe(540, 1900, 540, 500, 300); time.sleep(4); shot("icon-launcher")
+
+
 def phone():
     """Restarts the app: tabs come back, and nothing is left on in the background."""
     shell(f"am force-stop {APP}"); time.sleep(1)
@@ -346,7 +352,7 @@ def phone():
     print(re.findall(r"(?:Total frames|Janky frames|\d+th percentile).*", shell(f"dumpsys gfxinfo {APP}"))[:8])
 
 
-STEPS = [start, typing, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, phone]
+STEPS = [start, typing, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, icon, phone]
 
 print(adb("install", "-r", "-g", sys.argv[1], limit=170))
 adb("logcat", "-c")

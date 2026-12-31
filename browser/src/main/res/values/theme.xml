@@ -1,5 +1,5 @@
 <resources>
-    <color name="icon_background">#0C0E12</color>
+    <color name="icon_background">#FFFFFF</color>
     <color name="obsidian">#17153A</color>
     <string name="app_name">Rounder Browser</string>
     <string name="new_tab">New tab</string>
