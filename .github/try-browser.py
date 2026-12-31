@@ -479,7 +479,7 @@ def talk():
     sounds = {}
     for words in lines:
         subprocess.run(f'echo "{words}" | python3 -m piper -m en_US-lessac-medium -f say.wav && sox say.wav -r 16000 -c 1 -b 16 -e signed say.raw', shell=True, check=True)
-        sounds[words] = open("say.raw", "rb").read()
+        sounds[words] = bytes(32000) + open("say.raw", "rb").read() + bytes(9600) # the emulator loses the start of what it is given
     def say(words):
         sound = sounds[words]
         def parts():
@@ -488,17 +488,21 @@ def talk():
                 yield pb.AudioPacket(format=pb.AudioFormat(samplingRate=16000, channels=pb.AudioFormat.Mono, format=pb.AudioFormat.AUD_FMT_S16), audio=sound[at:at + 9600])
                 time.sleep(max(0, begun + (n + 1) * .3 - time.time() - .05))
         phone.injectAudio(parts())
+    from urllib.parse import unquote_plus
+    adb("root"); time.sleep(4); adb("wait-for-device")
+    folder = f"/data/data/{APP}/files"
     right = {"DEBUG": 0, "INFO": 0}; first = True
     for words in [lines[0]] + lines:
         for way in ("INFO", "DEBUG"):
-            shell(f"setprop log.tag.RounderBeeps {way}")
-            x, y = find("Hold to talk"); held = subprocess.Popen(["adb", "shell", "input", "swipe", str(x), str(y), str(x), str(y), str(int(len(sounds[words]) / 32 + 2600))])
-            time.sleep(1.2); say(words); held.wait(); time.sleep(3.5)
-            heard = None
-            if not find("Hold to talk"):
-                url = next((n for n in nodes() if "duckduckgo" in n.get("text", "")), None)
-                tap("duckduckgo.com", exact=False, wait=2); heard = next((n.get("text") for n in nodes() if "q=" in n.get("text", "")), "?"); heard = re.sub(r".*[?&]q=([^&]*).*", r"\1", heard).replace("+", " ")
-                back(1); back(1); tap("Home", wait=1.5) if find("Home") else None
+            # Each try begins on an empty start page; what was searched for is in the tab it opened.
+            shell(f"am force-stop {APP}"); shell(f"find {folder} -name 'tabs*' -type f -delete"); shell(f"setprop log.tag.RounderBeeps {way}")
+            shell(f"am start -W -n {APP}/.MainActivity"); time.sleep(2.5)
+            place = find("Hold to talk")
+            if not place: shot(f"talk-lost-{len(words)}-{way}"); print("TALK lost", way, words); continue
+            x, y = place; held = subprocess.Popen(["adb", "shell", "input", "swipe", str(x), str(y), str(x), str(y), str(int(len(sounds[words]) / 32 + 2200))])
+            time.sleep(1); say(words); held.wait(); time.sleep(4); shell("input keyevent HOME"); time.sleep(1.5)
+            heard = re.findall(r"duckduckgo\.com\\*/\?q=([^&\" ]*)", shell(f"cat $(find {folder} -name 'tabs*' -type f)"))
+            heard = unquote_plus(heard[-1]) if heard else None
             if not first: right[way] += (heard or "").lower() == words.lower()
             print("TALK", "silent " if way == "INFO" else "beeping", "| said:", words, "| heard:", heard, "| (warming up)" if first else "", flush=True)
         first = False
