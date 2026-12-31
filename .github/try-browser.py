@@ -459,6 +459,11 @@ def viewfinder():
     print("VIEW light", inside.getextrema(), "camera", re.findall(r"Camera ID: \S+|Device \S+ is open|Client package name: \S+|Client Package Name: \S+", shell("dumpsys media.camera"))[:6])
     print("VIEW log", [l[-220:] for l in shell("logcat -d").splitlines() if re.search(r"CameraX|PreviewView|Camera2|TextureView", l) and re.search(r" [WE] ", l)][-8:])
     assert inside.getextrema()[1] > 30, "only black behind the square"
+    # The square is clear and what is around it is darkened: compare a strip on each side of its left edge.
+    from PIL import ImageStat
+    edge = lambda left, right: ImageStat.Stat(picture.crop((int(w * left), int(h * .38), int(w * right), int(h * .56)))).mean[0]
+    print("VIEW clear", edge(.17, .23), "dark", edge(.08, .14)); assert edge(.17, .23) > edge(.08, .14) * 1.4, "the square isn't clear"
+    assert Image.open("shots/view-5.png").convert("L").crop((int(w * .25), int(h * .36), int(w * .75), int(h * .56))).getextrema()[1] > 30, "the camera is slow to start"
 
 
 STEPS = [start, typing, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, again, webgpu, scan, viewfinder, icon, phone]

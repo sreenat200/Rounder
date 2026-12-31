@@ -196,13 +196,14 @@ class Scanner(ui: MainActivity) : Overlay(ui, Look.PLAIN.getValue("clock").first
     /** Darkens everything but a square to hold the code in, and marks its corners. */
     private inner class Window : View(ui) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeWidth = dp(4f) }
-        private val shade = Path().apply { fillType = Path.FillType.EVEN_ODD }
+        private val shade = Path()
 
         override fun onDraw(canvas: Canvas) {
             val side = minOf(width * 0.68f, height * 0.42f, dp(320f))
             val square = RectF(0f, 0f, side, side).apply { offset((this@Window.width - side) / 2, (this@Window.height - side) * 0.42f) }
             val round = dp(28f)
             shade.rewind()
+            shade.fillType = Path.FillType.EVEN_ODD // rewinding forgets it, and the square would be dark too
             shade.addRect(0f, 0f, width.toFloat(), height.toFloat(), Path.Direction.CW)
             shade.addRoundRect(square, round, round, Path.Direction.CW)
             paint.style = Paint.Style.FILL

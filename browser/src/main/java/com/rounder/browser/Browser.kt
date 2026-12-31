@@ -4,18 +4,27 @@ import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
+import androidx.camera.camera2.Camera2Config
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.CameraXConfig
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
-class BrowserApp : Application() {
+class BrowserApp : Application(), CameraXConfig.Provider {
     override fun onCreate() {
         super.onCreate()
         // The engine runs its own processes, which need none of this.
         if (getProcessName(this) == packageName) Browser.start(this)
     }
+
+    /** The scanner needs one camera only. Waiting for the others as well takes seconds on some phones. */
+    override fun getCameraXConfig(): CameraXConfig = CameraXConfig.Builder.fromConfig(Camera2Config.defaultConfig()).apply {
+        if (packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA)) setAvailableCamerasLimiter(CameraSelector.DEFAULT_BACK_CAMERA)
+    }.build()
 
     private fun getProcessName(context: Context): String {
         if (android.os.Build.VERSION.SDK_INT >= 28) return Application.getProcessName()
