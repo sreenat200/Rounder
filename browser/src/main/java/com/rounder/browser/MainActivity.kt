@@ -241,7 +241,7 @@ class MainActivity : ComponentActivity() {
         }
         view.visibility = View.VISIBLE
         // Only a page that is still to come is covered: one already in view would never be uncovered.
-        view.coverUntilFirstPaint(Look.of(usable).back)
+        if (view.session == null || view.session !== usable.session) view.coverUntilFirstPaint(Look.of(usable).back)
         Engine.start(this)
         Engine.whenReady {
             if (isDestroyed || shown[place] !== usable || view !in views) return@whenReady
