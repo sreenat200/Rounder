@@ -11,8 +11,18 @@ object Shortcuts {
     const val SAVED = "Saved"
     val SPACES = listOf("Personal", "Work", SAVED)
 
+    private const val PERSONAL = "Personal"
+
+    private fun first(space: String): List<Shortcut> {
+        val design = Browser.prefs.homeStyle
+        if (space != PERSONAL || design !in Look.PLAIN) return first.getValue(space)
+        val some = listOf(Shortcut("Maps", "https://www.google.com/maps", "map"), Shortcut("Mail", "https://mail.proton.me/", "mail"), Shortcut("Wikipedia", "https://www.wikipedia.org/", "book"), Shortcut("Videos", "https://www.youtube.com/", "video"))
+        // The only one with names under them and room for two lines.
+        return if (design != "workspace") some else listOf(Shortcut("Search", "https://duckduckgo.com/", "globe")) + some + Shortcut("Music", "https://open.spotify.com/", "music") + Shortcut("News", "https://news.google.com/", "news")
+    }
+
     private val first = mapOf(
-        "Personal" to listOf(
+        PERSONAL to listOf(
             Shortcut("DuckDuckGo", "https://duckduckgo.com/", "globe"), Shortcut("Maps", "https://www.google.com/maps", "map"),
             Shortcut("Wikipedia", "https://www.wikipedia.org/", "book"), Shortcut("Mail", "https://mail.proton.me/", "mail"),
         ),
@@ -34,12 +44,12 @@ object Shortcuts {
 
     fun of(space: String): List<Shortcut> {
         if (space == SAVED) return Browser.store.bookmarks().sortedByDescending { it.changed }.take(11).map { Shortcut(it.title, it.url) }
-        if (Browser.profile.isGuest) return guestTiles()[space] ?: first.getValue(space)
-        val text = saved(Browser.profile).getString(space, null) ?: return first.getValue(space)
+        if (Browser.profile.isGuest) return guestTiles()[space] ?: first(space)
+        val text = saved(Browser.profile).getString(space, null) ?: return first(space)
         return runCatching {
             val all = JSONArray(text)
             (0 until all.length()).map { all.getJSONObject(it) }.map { Shortcut(it.getString("name"), it.getString("url"), it.optString("icon")) }
-        }.getOrDefault(first.getValue(space))
+        }.getOrDefault(first(space))
     }
 
     fun add(space: String, one: Shortcut) {

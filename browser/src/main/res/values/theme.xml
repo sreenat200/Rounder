@@ -1,6 +1,7 @@
 <resources>
     <color name="icon_background">#FFFFFF</color>
-    <color name="obsidian">#17153A</color>
+    <color name="obsidian">#000000</color>
+    <attr name="dialogColour" format="color" />
     <string name="app_name">Rounder Browser</string>
     <string name="new_tab">New tab</string>
     <string name="new_private_tab">New private tab</string>
@@ -11,12 +12,12 @@
         <item name="android:colorAccent">#FFFFFF</item>
         <item name="android:fontFamily">@font/app</item>
         <item name="android:alertDialogTheme">@style/Theme.Browser.Dialog</item>
+        <item name="dialogColour">#26215A</item>
     </style>
     <style name="Theme.Browser.Dialog" parent="android:Theme.Material.Dialog.Alert">
         <item name="android:windowBackground">@drawable/dialog_dark</item>
         <item name="android:buttonBarButtonStyle">@style/DialogButton</item>
         <item name="android:colorAccent">#FFFFFF</item>
-        <item name="android:fontFamily">@font/app</item>
     </style>
     <style name="Theme.Browser.Light" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@android:color/white</item>
@@ -30,14 +31,30 @@
         <item name="android:windowBackground">@drawable/dialog_light</item>
         <item name="android:buttonBarButtonStyle">@style/DialogButton</item>
         <item name="android:colorAccent">#111114</item>
-        <item name="android:fontFamily">@font/app</item>
     </style>
     <style name="DialogButton" parent="android:Widget.Material.Button.Borderless.Colored">
-        <item name="android:fontFamily">@font/app</item>
+        <item name="android:fontFamily">?android:attr/fontFamily</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:background">?android:attr/selectableItemBackground</item>
         <item name="android:textSize">15sp</item>
         <item name="android:letterSpacing">0</item>
+    </style>
+    <!-- What the four plain designs change. The colours are those of Look. -->
+    <style name="Design.Clock" parent="">
+        <item name="android:fontFamily">@font/app_clock</item>
+        <item name="dialogColour">#1B1D23</item>
+    </style>
+    <style name="Design.Quiet" parent="">
+        <item name="android:fontFamily">@font/app_quiet</item>
+        <item name="dialogColour">#25282E</item>
+    </style>
+    <style name="Design.Index" parent="">
+        <item name="android:fontFamily">@font/app_index</item>
+        <item name="dialogColour">#18293F</item>
+    </style>
+    <style name="Design.Workspace" parent="">
+        <item name="android:fontFamily">@font/app_workspace</item>
+        <item name="dialogColour">#1D2A24</item>
     </style>
 </resources>

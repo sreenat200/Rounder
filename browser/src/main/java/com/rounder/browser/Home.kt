@@ -27,7 +27,7 @@ import android.widget.TextClock
 import android.widget.TextView
 import java.time.LocalTime
 
-/** The start page, with its own row of controls at its foot. It comes in seven styles. */
+/** The start page, with its own row of controls at its foot. It comes in many styles. */
 @SuppressLint("ViewConstructor")
 class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
     private val prefs get() = Browser.prefs
@@ -44,6 +44,9 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
 
     /** Whether the page itself goes on behind the gesture line. */
     val reachesFoot get() = sheet != null
+
+    /** Whether its own foot is as tall as the bar, so messages need no more room than over a website. */
+    val standsClear get() = style.field != null
 
     val isDark get() = style.isDark
     var backdrop: Drawable = style.backdrop()
@@ -71,6 +74,10 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         val column = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL }
         val middle = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL }
         val foot = when (prefs.homeStyle) {
+            "clock" -> clock(column, middle)
+            "quiet" -> quiet(column, middle)
+            "index" -> index(column, middle)
+            "workspace" -> workspace(column, middle)
             "sky" -> sky(column, middle)
             "swiss" -> swiss(column, middle)
             "arc" -> arc(column, middle)
@@ -81,10 +88,10 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         val scroll = ScrollView(ui).apply {
             isVerticalScrollBarEnabled = false
             isFillViewport = true
-            addView(FrameLayout(ui).apply { addView(middle, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM)) })
+            addView(FrameLayout(ui).apply { addView(middle, LayoutParams(MATCH_PARENT, WRAP_CONTENT, if (prefs.homeStyle == "clock" || prefs.homeStyle == "quiet") Gravity.CENTER else Gravity.BOTTOM)) })
         }.let { if (prefs.homeStyle == "spaces" && !isPrivate) SideSwipe(ui) { by -> turn(by) }.apply { addView(it) } else it }
         column.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        column.addView(foot, if (prefs.barOnTop && prefs.homeStyle != "sky") 0 else column.childCount, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        column.addView(foot, if (prefs.barOnTop && style.field == null) 0 else column.childCount, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(column, LayoutParams(minOf(resources.displayMetrics.widthPixels, dp(600)), MATCH_PARENT, Gravity.CENTER_HORIZONTAL))
         cards?.let { row -> if (scrolled > 0) row.post { row.scrollX = scrolled } }
     }
@@ -120,7 +127,6 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
 
     /** The last pages, a white field in reach of the thumb, and the shortcuts under it, on an evening sky. */
     private fun sky(column: LinearLayout, middle: LinearLayout): View {
-        fun words(text: CharSequence, size: Float, colour: Int, weight: Int) = ui.label(text, size, colour, lines = 1).apply { typeface = Fonts.app(ui, weight) }
         column.clipChildren = false
         column.addView(row(26, 4, 0).apply {
             setPadding(paddingLeft, paddingTop, dp(8), 0)
@@ -131,7 +137,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         sessionPill(column, 8)
         middle.setPadding(0, dp(20), 0, dp(22))
         val recent = if (isPrivate) emptyList() else recent()
-        if (recent.isNotEmpty()) middle.addView(words("Pick up where you left off", 15f, style.soft, 500).apply { setPadding(dp(26), 0, dp(26), dp(8)) })
+        if (recent.isNotEmpty()) middle.addView(phrase("Pick up where you left off", 15f, style.soft, 500).apply { setPadding(dp(26), 0, dp(26), dp(8)) })
         for (visit in recent) middle.addView(LinearLayout(ui).apply {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(62)
@@ -140,25 +146,16 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
             addView(SiteIcon(ui, skyLook(style)).apply { show(visit.url) }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(15) })
             addView(LinearLayout(ui).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(words(titleOf(visit), 17.5f, style.ink, 600))
-                addView(words(siteOf(visit.url), 14f, style.soft, 400))
+                addView(phrase(titleOf(visit), 17.5f, style.ink, 600))
+                addView(phrase(siteOf(visit.url), 14f, style.soft, 400))
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             opens(this, visit)
         })
-        if (isPrivate) middle.addView(words(if (Browser.profile.isGuest) "Nothing you do as a guest is kept" else "Pages you open here aren't kept", 15f, style.soft, 500).apply { gravity = Gravity.CENTER })
+        if (isPrivate) middle.addView(phrase(if (Browser.profile.isGuest) "Nothing you do as a guest is kept" else "Pages you open here aren't kept", 15f, style.soft, 500).apply { gravity = Gravity.CENTER })
         return LinearLayout(ui).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
-            addView(LinearLayout(ui).apply {
-                background = rounded(-1, dp(32f))
-                gravity = Gravity.CENTER_VERTICAL
-                elevation = dp(8f)
-                clipChildren = false
-                setPadding(dp(24), 0, dp(9), 0)
-                val mic = Mic(ui, 24, SKY_INK, style.accent, -1, SKY_SOFT)
-                addView(searchField(if (isPrivate) "Search privately" else "Search or enter address", 18f, font = Fonts.app(ui, 500), ink = SKY_SOFT, mic = mic, room = 48), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-                ui.privateButton(isPrivate, if (isPrivate) style.accent else SKY_INK)?.let(::addView)
-            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(64)).apply { setMargins(dp(18), 0, dp(18), dp(26)) })
+            addView(field(style.field!!), field(18, 26))
             if (prefs.homeShortcuts) addView(HorizontalScrollView(ui).apply {
                 cards = this
                 isHorizontalScrollBarEnabled = false
@@ -177,6 +174,195 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
             addView(View(ui), MATCH_PARENT, dp(if (high < 560) 12 else high * 10 / 100))
         }
     }
+
+    /** The large search, in the look of this style. */
+    private fun field(own: HomeStyle.Field, back: Int = own.back) = LinearLayout(ui).apply {
+        background = rounded(back, dp(own.radius))
+        gravity = Gravity.CENTER_VERTICAL
+        if (own.lifted) elevation = dp(8f)
+        clipChildren = false
+        setPadding(dp(24), 0, dp(9), 0)
+        val mic = Mic(ui, 24, own.ink, style.accent, back, own.soft)
+        addView(searchField(if (isPrivate) "Search privately" else "Search or enter address", 18f, font = Fonts.app(ui, own.weight), ink = own.soft, mic = mic, room = 48), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        ui.privateButton(isPrivate, if (isPrivate) style.accent else own.ink)?.let(::addView)
+    }
+
+    private fun field(side: Int, below: Int) = LinearLayout.LayoutParams(MATCH_PARENT, dp(style.field!!.height)).apply { setMargins(dp(side), 0, dp(side), dp(below)) }
+
+    private fun phrase(text: CharSequence, size: Float, colour: Int, weight: Int = 400) = ui.label(text, size, colour, lines = 1).apply { typeface = Fonts.app(ui, weight) }
+
+    // The four plain ones: one flat colour, and little on it.
+
+    /** Whether there is little height, as when the phone lies on its side. */
+    private val low get() = resources.configuration.screenHeightDp < 560
+
+    private fun controls(column: LinearLayout, date: Boolean = false) {
+        column.clipChildren = false
+        column.addView(row(26, 4, 0).apply {
+            setPadding(paddingLeft, paddingTop, dp(8), 0)
+            addView(if (date) clock(16f, "EEEE, d MMMM", font = Fonts.app(ui, 500)).apply { setTextColor(style.ink); letterSpacing = 0f } else android.widget.Space(ui), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(plainTabs(), dp(48), dp(48))
+            addView(plain(dots(), "Menu") { ui.openMenu() }, dp(48), dp(48))
+        })
+        sessionPill(column, 8)
+    }
+
+    private fun upright(build: LinearLayout.() -> Unit) = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; build() }
+
+    /** The time and the date, and under them the search and a row of icons. */
+    private fun clock(column: LinearLayout, middle: LinearLayout): View {
+        controls(column)
+        middle.gravity = Gravity.CENTER_HORIZONTAL
+        middle.setPadding(dp(16), 0, dp(16), dp(if (low) 0 else 88))
+        middle.addView(clock(18f, "HH:mm", "h:mm", Fonts.app(ui, 300)).apply {
+            // Its size is part of the drawing, so it doesn't follow the size of text.
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, if (low) 64f else 112f)
+            setTextColor(style.ink)
+            letterSpacing = -0.055f
+            fontFeatureSettings = "tnum"
+        }, WRAP_CONTENT, WRAP_CONTENT)
+        middle.addView(clock(18f, "EEEE, d MMMM", font = Fonts.app(ui)).apply { letterSpacing = 0f }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(if (low) 4 else 14) })
+        return upright {
+            addView(field(style.field!!), field(22, 14))
+            if (prefs.homeShortcuts) addView(icons(tiled = false), MATCH_PARENT, WRAP_CONTENT)
+            addView(View(ui), MATCH_PARENT, dp(if (low) 6 else 46))
+        }
+    }
+
+    /** The search in the middle of the page. */
+    private fun quiet(column: LinearLayout, middle: LinearLayout): View {
+        controls(column)
+        middle.clipChildren = false
+        middle.setPadding(0, dp(14), 0, dp(14))
+        middle.addView(field(style.field!!), field(24, if (low) 14 else 30))
+        if (prefs.homeShortcuts) middle.addView(icons(tiled = true), MATCH_PARENT, WRAP_CONTENT)
+        return upright {
+            val visit = if (isPrivate) null else recent().firstOrNull()
+            addView(if (visit == null) View(ui) else row(30, 0, 0).apply {
+                addView(phrase("Continue ", 16f, style.soft))
+                addView(phrase(titleOf(visit), 16f, style.ink, 600), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(ui.iconView(R.drawable.ic_forward, style.soft), LinearLayout.LayoutParams(dp(21), dp(21)).apply { marginStart = dp(12) })
+                opens(this, visit)
+            }, MATCH_PARENT, dp(56))
+            addView(View(ui), MATCH_PARENT, dp(if (low) 0 else 26))
+        }
+    }
+
+    /** The day, the last pages as a list, and the shortcuts as words. */
+    private fun index(column: LinearLayout, middle: LinearLayout): View {
+        controls(column)
+        middle.setPadding(0, dp(16), 0, dp(18))
+        val size = if (low) 26f else 40f
+        middle.addView(upright {
+            setPadding(dp(28), 0, dp(28), dp(14))
+            addView(clock(size, "EEEE", font = Fonts.app(ui, 600)).apply { setTextColor(style.ink); letterSpacing = -0.03f })
+            addView(clock(size, "d MMMM", font = Fonts.app(ui)).apply { letterSpacing = -0.03f; setPadding(0, dp(4), 0, 0) })
+        })
+        if (isPrivate) middle.addView(kept().apply { setPadding(dp(28), dp(8), dp(28), dp(8)) })
+        else for (visit in recent()) middle.addView(row(28, 0, 0).apply {
+            minimumHeight = dp(50)
+            background = pressable(null, style.ink, dp(12f))
+            addView(phrase(titleOf(visit), 18f, style.ink, 500), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(phrase(time(visit).replaceFirstChar(Char::uppercase), 15f, style.soft).apply { setPadding(dp(14), 0, 0, 0) })
+            opens(this, visit)
+        })
+        return upright {
+            addView(field(style.field!!), field(20, 10))
+            if (prefs.homeShortcuts) addView(HorizontalScrollView(ui).apply {
+                cards = this
+                isHorizontalScrollBarEnabled = false
+                clipToPadding = false
+                setPadding(dp(16), 0, dp(16), 0)
+                fun link(name: String, spoken: String = name, action: () -> Unit) = phrase(name, 16f, style.accent, 500).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    minHeight = dp(48)
+                    maxWidth = dp(180)
+                    setPadding(dp(12), 0, dp(12), 0)
+                    touchable(this, spoken, action)
+                }
+                addView(LinearLayout(ui).apply {
+                    for (one in Shortcuts.of(space)) addView(link(one.name) { open(one.url) }.apply { setOnLongClickListener { tileMenu(one); true } })
+                    addView(link("Add", "Add a shortcut") { add() })
+                })
+            }, MATCH_PARENT, WRAP_CONTENT)
+            addView(View(ui), MATCH_PARENT, dp(if (low) 4 else 40))
+        }
+    }
+
+    /** The search and the shortcuts on one panel by the thumb, with the last pages above it. */
+    private fun workspace(column: LinearLayout, middle: LinearLayout): View {
+        controls(column, date = true)
+        middle.setPadding(0, dp(16), 0, dp(24))
+        val recent = if (isPrivate) emptyList() else recent()
+        if (isPrivate) middle.addView(kept().apply { gravity = Gravity.CENTER })
+        if (recent.isNotEmpty()) middle.addView(phrase("Recent", 15f, style.soft, 500).apply { setPadding(dp(26), 0, dp(26), dp(6)) })
+        for (visit in recent) middle.addView(row(26, 0, 0).apply {
+            minimumHeight = dp(52)
+            background = pressable(null, style.ink, dp(16f))
+            addView(SiteIcon(ui, Look.of(tab)).apply { show(visit.url) }, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(14) })
+            addView(phrase(titleOf(visit), 17f, style.ink, 500), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            opens(this, visit)
+        })
+        return upright {
+            addView(upright {
+                background = rounded(style.field!!.back, dp(30f))
+                setPadding(0, dp(14), 0, dp(if (prefs.homeShortcuts) 12 else 14))
+                addView(field(style.field!!, style.elevated), field(14, 0))
+                if (prefs.homeShortcuts) addView(grid(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(if (low) 4 else 14) })
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(14), 0, dp(14), dp(if (low) 4 else 34)) })
+        }
+    }
+
+    private fun kept() = phrase(if (Browser.profile.isGuest) "Nothing you do as a guest is kept" else "Pages you open here aren't kept", 16f, style.soft)
+
+    /** Two lines of shortcuts with their names. More than fit go on to the side; on its side the phone has room for one line. */
+    private fun grid() = HorizontalScrollView(ui).apply {
+        cards = this
+        isHorizontalScrollBarEnabled = false
+        val all = Shortcuts.of(space)
+        val across = if (low) all.size + 1 else maxOf(4, (all.size + 2) / 2)
+        val whole = minOf(resources.displayMetrics.widthPixels, dp(600)) - dp(28)
+        val width = if (low) minOf(whole / 4, dp(92)) else if (across == 4) whole / 4 else (whole / 4.4f).toInt()
+        fun tile(name: String, icon: View, spoken: String = name, action: () -> Unit) = upright {
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(width, WRAP_CONTENT)
+            setPadding(dp(4), dp(10), dp(4), dp(10))
+            addView(FrameLayout(ui).apply { addView(icon, LayoutParams(dp(26), dp(26), Gravity.CENTER)) }, dp(28), dp(28))
+            addView(phrase(name, 14f, style.ink, 500).apply { gravity = Gravity.CENTER; setPadding(0, dp(7), 0, 0) })
+            touchable(this, spoken, action)
+        }
+        val tiles = all.map { one -> tile(one.name, mark(one)) { open(one.url) }.apply { setOnLongClickListener { tileMenu(one); true } } } + tile("Add", glyph(R.drawable.home_add, 26), "Add a shortcut") { add() }
+        addView(upright { for (line in tiles.chunked(across)) addView(LinearLayout(ui).apply { line.forEach(::addView) }) })
+    }
+
+    /** One line of shortcuts without their names. More than fit go on to the side. */
+    private fun icons(tiled: Boolean) = HorizontalScrollView(ui).apply {
+        cards = this
+        isHorizontalScrollBarEnabled = false
+        isFillViewport = true
+        clipToPadding = false
+        setPadding(dp(22), 0, dp(22), 0)
+        val all = Shortcuts.of(space)
+        val room = minOf(resources.displayMetrics.widthPixels, dp(600)) - dp(44)
+        val width = if (all.size < 5) minOf(room / 5, dp(76)) else (room / 5.4f).toInt()
+        fun one(name: String, icon: View, action: () -> Unit) = FrameLayout(ui).apply {
+            addView(FrameLayout(ui).apply {
+                if (tiled) background = rounded(style.surface, dp(18f))
+                addView(icon, LayoutParams(dp(25), dp(25), Gravity.CENTER))
+            }, LayoutParams(dp(56), dp(56), Gravity.CENTER))
+            touchable(this, name, action)
+            layoutParams = LinearLayout.LayoutParams(width, dp(56))
+        }
+        addView(LinearLayout(ui).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            for (shortcut in all) addView(one(shortcut.name, mark(shortcut)) { open(shortcut.url) }.apply { setOnLongClickListener { tileMenu(shortcut); true } })
+            addView(one("Add a shortcut", glyph(R.drawable.home_add, 25)) { add() })
+        })
+    }
+
+    /** What stands for a shortcut that is shown without its name: a globe on every one would say nothing. */
+    private fun mark(one: Shortcut): View =
+        if (one.icon.isEmpty() && Icons.saved(hostOf(one.url)) == null) text(one.name.take(1).uppercase(), 18f, style.ink, 600).apply { gravity = Gravity.CENTER; ellipsize = null; setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 18f) } else glyph(one)
 
     private fun spot(name: String, icon: View, width: Int, spoken: String = name, action: () -> Unit) = LinearLayout(ui).apply {
         orientation = LinearLayout.VERTICAL
@@ -424,9 +610,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
 
     private fun favourite(one: Shortcut, place: Int) = FrameLayout(ui).apply {
         background = pressable(rounded(style.surface, dp(15f), dp(1), style.border), style.ink, dp(15f))
-        // Without a name under it, a globe on every tile would say nothing.
-        if (one.icon.isEmpty() && Icons.saved(hostOf(one.url)) == null) addView(text(one.name.take(1).uppercase(), 18f, style.ink, 600), LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
-        else addView(glyph(one).apply { layoutParams = LayoutParams(dp(22), dp(22), Gravity.CENTER) })
+        addView(mark(one), LayoutParams(dp(22), dp(22), Gravity.CENTER))
         tooltipText = one.name
         touchable(this, if (editing) "Remove " + one.name else one.name) { if (editing) remove(one, place) else open(one.url) }
         setOnLongClickListener { tileMenu(one); true }
@@ -484,6 +668,9 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
             "code" -> R.drawable.home_code
             "bolt" -> R.drawable.home_bolt
             "globe" -> R.drawable.home_globe
+            "video" -> R.drawable.home_video
+            "music" -> R.drawable.home_music
+            "news" -> R.drawable.home_news
             else -> 0
         }
         val own = if (icon == 0) Icons.saved(hostOf(one.url)) else null
@@ -513,7 +700,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         column.addView(text(if (guest) "Guest session active" else "Private session active", 10.5f, if (style.isDark) 0xFFDDD6FE.toInt() else 0xFF5B21B6.toInt(), 500).apply {
             setPadding(dp(12), dp(5), dp(12), dp(5))
             background = rounded(0x29A78BFA, dp(99f), dp(1), 0x4DA78BFA)
-            if (prefs.homeStyle == "sky") { typeface = Fonts.app(ui, 600); textSize = 13f; letterSpacing = 0f }
+            if (style.field != null) { typeface = Fonts.app(ui, 600); textSize = 13f; letterSpacing = 0f }
             touchable(this) {
                 ui.sheet(if (guest) "Guest" else "Private tab", Look.of(tab)) {
                     note(if (guest) "Nothing you do here is kept, and your own bookmarks and passwords are out of sight. Leaving guest mode clears everything."
@@ -688,7 +875,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         mic: Mic = Mic(ui, 15, style.soft, style.accent, style.back, style.faint), room: Int = 44,
     ) = SwipeArea(ui).apply {
         this@Home.hint = hint
-        val label = ui.homeText(hint, size, ink, if (ink == style.ink) 500 else 400, font).apply { gravity = Gravity.CENTER_VERTICAL; if (font === Fonts.app(ui) || font === Fonts.app(ui, 500)) letterSpacing = 0f }
+        val label = ui.homeText(hint, size, ink, if (ink == style.ink) 500 else 400, font).apply { gravity = Gravity.CENTER_VERTICAL; if (style.field != null || font === Fonts.app(ui)) letterSpacing = 0f }
         words = label
         hintColour = ink
         this@Home.mic = mic
@@ -730,7 +917,7 @@ class Home(private val ui: MainActivity) : FrameLayout(ui), Dictation.Heard {
         }
         // The newest words stay in sight.
         label.ellipsize = if (words.isNullOrEmpty()) TextUtils.TruncateAt.END else TextUtils.TruncateAt.START
-        label.setTextColor(if (words == null) hintColour else if (prefs.homeStyle == "sky") SKY_INK else style.ink)
+        label.setTextColor(if (words == null) hintColour else style.field?.ink ?: style.ink)
         if (words == null && stale) post { if (stale) show(tab) }
     }
 

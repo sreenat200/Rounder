@@ -21,7 +21,7 @@ import org.mozilla.geckoview.WebRequest
 const val SKY_INK = 0xFF2A2140.toInt()
 const val SKY_SOFT = 0xFF6A6080.toInt()
 
-/** Rows that lie straight on the sky. */
+/** Rows that lie straight on the start page. */
 fun skyLook(style: HomeStyle) = Look(style.back, style.surface, style.elevated, style.ink, style.soft, style.strong, style.isDark)
 
 /** Typing an address or a search, on the same panel as the start page, with the best answer right under the field. */
@@ -29,19 +29,19 @@ fun skyLook(style: HomeStyle) = Look(style.back, style.surface, style.elevated, 
 class AddressPanel(ui: MainActivity, private val tab: Tab) : Overlay(ui, Look.of(tab)), Dictation.Heard {
     val style = HomeStyle.of(Browser.prefs, tab.isPrivate)
     private val light = style.backdrop()
-    private val sky = Browser.prefs.homeStyle == "sky"
-    private val rowLook = if (sky) skyLook(style) else look
-    private val panel = SearchSheet(ui, rowLook, style.takeIf { sky })
-    private val ink = if (sky) SKY_INK else look.ink
-    private val soft = if (sky) SKY_SOFT else look.soft
+    private val own = style.field
+    private val rowLook = if (own != null) skyLook(style) else look
+    private val panel = SearchSheet(ui, rowLook, style)
+    private val ink = own?.ink ?: look.ink
+    private val soft = own?.soft ?: look.soft
     private val address = if (tab.url.startsWith("file:")) "" else tab.url
-    private val quiet = if (tab.isPrivate) "Search privately" + (if (sky) "" else "…") else if (sky) "Search or enter address" else "Search…"
+    private val quiet = if (tab.isPrivate) "Search privately" + (if (own != null) "" else "…") else if (own != null) "Search or enter address" else "Search…"
     private val input = EditText(ui).apply {
         setText(address)
         hint = quiet
         contentDescription = "Search or type an address"
-        textSize = if (sky) 18f else 16f
-        typeface = Fonts.app(ui, 500)
+        textSize = if (own != null) 18f else 16f
+        typeface = Fonts.app(ui, own?.weight ?: 500)
         setTextColor(ink)
         setHintTextColor(soft)
         blueCursor()
@@ -53,8 +53,8 @@ class AddressPanel(ui: MainActivity, private val tab: Tab) : Overlay(ui, Look.of
         setSelectAllOnFocus(true)
     }
     private val clear = ui.iconButton(R.drawable.ic_close, "Clear", ink) { input.setText("") }
-    private val mic = if (sky) Mic(ui, 24, ink, style.accent, -1, soft) else Mic(ui, 24, look.soft, look.ink, look.card, look.soft)
-    private val eyes = ui.privateButton(tab.isPrivate, if (sky && tab.isPrivate) style.accent else if (sky || tab.isPrivate) ink else soft) { ui.close(this); ui.editAddress() }
+    private val mic = if (own != null) Mic(ui, 24, ink, style.accent, own.back, soft) else Mic(ui, 24, look.soft, look.ink, look.card, look.soft)
+    private val eyes = ui.privateButton(tab.isPrivate, if (own != null && tab.isPrivate) style.accent else if (own != null || tab.isPrivate) ink else soft) { ui.close(this); ui.editAddress() }
     private var asked = 0
 
     init {
@@ -64,7 +64,7 @@ class AddressPanel(ui: MainActivity, private val tab: Tab) : Overlay(ui, Look.of
         panel.field.addView(mic, dp(48), MATCH_PARENT)
         eyes?.let(panel.field::addView)
         panel.field.addView(clear)
-        addView(panel, if (sky) SearchSheet.place(ui, dp(24)) else SearchSheet.place(ui))
+        addView(panel, if (own != null) SearchSheet.place(ui, dp(24)) else SearchSheet.place(ui))
         input.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit

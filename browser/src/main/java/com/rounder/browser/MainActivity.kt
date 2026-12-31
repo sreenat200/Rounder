@@ -70,6 +70,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(state: Bundle?) {
         Look.choose(this, Browser.prefs)
         setTheme(if (Look.now.isDark) R.style.Theme_Browser else R.style.Theme_Browser_Light)
+        when (Browser.prefs.homeStyle) {
+            "clock" -> R.style.Design_Clock
+            "quiet" -> R.style.Design_Quiet
+            "index" -> R.style.Design_Index
+            "workspace" -> R.style.Design_Workspace
+            else -> null
+        }?.let { theme.applyStyle(it, true) }
         val clear = android.graphics.Color.TRANSPARENT
         enableEdgeToEdge(SystemBarStyle.auto(clear, clear) { true }, SystemBarStyle.auto(clear, clear) { true })
         super.onCreate(null) // tabs keep themselves
@@ -387,7 +394,7 @@ class MainActivity : ComponentActivity() {
         }
         home.setPadding(0, 0, 0, if (hidesSystemBars || home.reachesFoot) 0 else bottomInset)
         home.fit()
-        foot.setPadding(0, 0, 0, if (onHome && !onTop && !home.reachesFoot && Browser.prefs.homeStyle != "sky") bottomInset + dp(72) else if (onTop || barGone) bottomInset + dp(8) else barHeight + dp(4))
+        foot.setPadding(0, 0, 0, if (onHome && !onTop && !home.reachesFoot && !home.standsClear) bottomInset + dp(72) else if (onTop || barGone) bottomInset + dp(8) else barHeight + dp(4))
         slideTo(if (floats && !barShown) room.toFloat() else 0f, now = true)
     }
 

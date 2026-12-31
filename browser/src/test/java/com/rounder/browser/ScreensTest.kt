@@ -69,8 +69,21 @@ class ScreensTest {
     private fun tab(url: String, title: String, private: Boolean = false) = Tab(Browser.profile, private).apply { this.url = url; this.title = title }
 
     @Test fun home() {
-        open(); shot("sky-first")
+        val plain = Look.PLAIN.keys
+        for (style in plain) { Browser.prefs.homeStyle = style; open(); shot("$style-first") }
         someData()
+        for (style in plain) {
+            Browser.prefs.homeStyle = style
+            Browser.prefs.theme = "dark"; open(); shot("$style-dark"); switchPrivate(); shot("$style-private"); switchPrivate(); ui.openMenu(); shot("$style-menu"); ui.closeAllScreens()
+            Browser.prefs.theme = "light"; open(); shot("$style-light"); ui.editAddress(); shot("$style-typing"); ui.closeAllScreens(); ui.openSettings("Appearance"); shot("$style-settings")
+        }
+        val more = (1..6).map { Shortcut("Site $it", "https://site$it.example/") }
+        for (one in more) Shortcuts.add("Personal", one)
+        for (style in plain) { Browser.prefs.homeStyle = style; open(); shot("$style-more") }
+        for (one in more) Shortcuts.remove("Personal", one)
+        Browser.prefs.theme = "dark"
+        Browser.prefs.homeStyle = "sky"
+        open(); shot("sky-first")
         open(); shot("sky")
         ui.editAddress(); shot("sky-typing"); ui.closeAllScreens()
         switchPrivate(); shot("sky-private"); ui.editAddress(); shot("sky-private-typing"); ui.closeAllScreens(); switchPrivate()
@@ -121,11 +134,17 @@ class ScreensTest {
     /** Little room must not push the search or the buttons off the screen. */
     @Test @Config(sdk = [34], qualifiers = "w640dp-h360dp-land-xhdpi") fun sideways() {
         someData()
+        for (style in Look.PLAIN.keys + "sky") { Browser.prefs.homeStyle = style; sidewaysIn(style) }
+    }
+
+    private fun sidewaysIn(style: String) {
         open()
         settle()
+        val root = ui.window.decorView
+        Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888).also { root.draw(Canvas(it)) }.let { picture -> File("build/screens/side-$style.png").apply { parentFile!!.mkdirs() }.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) } }
         fun find(view: View): View? = if (view.contentDescription == "Hold to talk") view else (view as? android.view.ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { find(group.getChildAt(it)) } }
         val place = IntArray(2).also { find(ui.window.decorView)!!.getLocationInWindow(it) }
-        assertTrue("${place[1]}", place[1] in 0..620)
+        assertTrue("$style ${place[1]}", place[1] in 0..620)
     }
 
     @Test fun page() {

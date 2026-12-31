@@ -20,8 +20,11 @@ class HomeStyle(
     val back: Int, val surface: Int, val elevated: Int, val hover: Int, val border: Int, val strong: Int,
     val ink: Int, val soft: Int, val faint: Int, val dock: Int, val accent: Int, private val glow: Glow, val isDark: Boolean = true,
     private val colours: IntArray? = null, private val across: Boolean = false,
-    private val stops: FloatArray? = null,
+    private val stops: FloatArray? = null, val field: Field? = null,
 ) {
+    /** The search on a page without a panel, at home and while typing. */
+    class Field(val back: Int, val ink: Int, val soft: Int, val radius: Float, val height: Int, val lifted: Boolean, val weight: Int = 400)
+
     /** A soft light behind everything. Sizes and places are parts of the screen. */
     class Glow(val colour: Int, val width: Float, val height: Float, val y: Float, val end: Float)
 
@@ -57,7 +60,7 @@ class HomeStyle(
 
     companion object {
         private const val VIOLET = 0xFFA78BFA.toInt()
-        val STYLES = listOf("sky" to "Skylight", "search" to "Search Sheet", "obsidian" to "Obsidian Dock", "swiss" to "Swiss Paper", "arc" to "Thumb Arc", "zen" to "Pure Zen", "spaces" to "Colour Spaces")
+        val STYLES = listOf("clock" to "Clock", "quiet" to "Quiet", "index" to "Index", "workspace" to "Workspace", "sky" to "Skylight", "search" to "Search Sheet", "obsidian" to "Obsidian Dock", "swiss" to "Swiss Paper", "arc" to "Thumb Arc", "zen" to "Pure Zen", "spaces" to "Colour Spaces")
         val ACCENTS = listOf("#E5E7EB" to "Monochrome Ice", "#6EE7B7" to "Mint Sage", "#60A5FA" to "Soft Cobalt", "#FBBF24" to "Warm Amber", "#F472B6" to "Rose Quartz")
 
         private fun white(part: Float) = (-1).alpha(part)
@@ -73,6 +76,17 @@ class HomeStyle(
             return HomeStyle(
                 colours[0], if (light) white(0.6f) else white(0.18f), white(0.3f), white(0.2f), ink.alpha(0f), ink.alpha(0.2f), ink, ink.alpha(if (light) 0.74f else 0.86f), ink.alpha(0.7f), -1,
                 if (isPrivate) 0xFF6D42B8.toInt() else 0xFFA34A83.toInt(), Glow(0, 1f, 1f, 0f, 1f), !light, colours, stops = floatArrayOf(0f, 0.36f, 0.7f, 1f),
+                field = Field(-1, SKY_INK, SKY_SOFT, 32f, 64, lifted = true, weight = 500),
+            )
+        }
+
+        /** One flat colour, and the rest from the same few. */
+        private fun plain(name: String, look: Look): HomeStyle {
+            val accent = if (look === Look.PRIVATE) VIOLET else if (name == "index") (if (look.isDark) 0xFF8DB9F2 else 0xFF1E5AA8).toInt() else look.ink
+            val (radius, height) = when (name) { "clock" -> 31f to 62; "quiet" -> 20f to 62; "index" -> 12f to 60; else -> 18f to 58 }
+            return HomeStyle(
+                look.back, if (look.isDark) look.card else look.raised, look.raised, look.raised, look.line, look.line, look.ink, look.soft, look.soft, look.card, accent, Glow(0, 1f, 1f, 0f, 1f), look.isDark,
+                field = Field(look.card, look.ink, look.soft, radius, height, lifted = name == "quiet" && !look.isDark),
             )
         }
 
@@ -106,6 +120,7 @@ class HomeStyle(
         fun of(prefs: Prefs, isPrivate: Boolean): HomeStyle {
             val accent = runCatching { android.graphics.Color.parseColor(prefs.accent) }.getOrDefault(0xFFE5E7EB.toInt())
             val paper = !Look.now.isDark
+            if (prefs.homeStyle in Look.PLAIN) return plain(prefs.homeStyle, if (isPrivate) Look.PRIVATE else Look.now)
             if (prefs.homeStyle == "sky") return sky(isPrivate, paper && !isPrivate)
             if (prefs.homeStyle == "search") return search(isPrivate, paper && !isPrivate)
             if (prefs.homeStyle == "spaces") return spaces(if (isPrivate) "Private" else prefs.homeSpace, paper)
@@ -130,12 +145,22 @@ object Fonts {
         try { context.resources.getFont(id) } catch (_: Resources.NotFoundException) { Typeface.DEFAULT }
     }
 
-    /** Figtree, in the weights of the design. */
-    fun app(context: Context, weight: Int = 400): Typeface = weights.getOrPut(weight) {
-        val family = get(context, R.font.app)
-        if (android.os.Build.VERSION.SDK_INT >= 28) Typeface.create(family, weight, false) else Typeface.create(family, if (weight >= 600) Typeface.BOLD else Typeface.NORMAL)
+    /** The typeface of the whole app: the one that goes with the start page. */
+    fun app(context: Context, weight: Int = 400): Typeface {
+        val id = when (Browser.prefs.homeStyle) {
+            "clock" -> R.font.app_clock
+            "quiet" -> R.font.app_quiet
+            "index" -> R.font.app_index
+            "workspace" -> R.font.app_workspace
+            else -> R.font.app
+        }
+        return weights.getOrPut(id to weight) { of(get(context, id), weight) }
     }
-    private val weights = HashMap<Int, Typeface>()
+
+    private fun of(family: Typeface, weight: Int) =
+        if (android.os.Build.VERSION.SDK_INT >= 28) Typeface.create(family, weight, false) else Typeface.create(family, if (weight >= 600) Typeface.BOLD else Typeface.NORMAL)
+
+    private val weights = HashMap<Pair<Int, Int>, Typeface>()
 
     fun sans(context: Context) = get(context, R.font.inter)
     fun mono(context: Context) = get(context, R.font.jetbrains_mono)

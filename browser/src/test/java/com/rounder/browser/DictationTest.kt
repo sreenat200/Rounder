@@ -69,7 +69,7 @@ class DictationTest {
         assertTrue(shows("Listening…"))
         shadowOf(ears).triggerOnPartialResults(words("weather in"))
         assertTrue(shows("weather in"))
-        assertEquals("dark words on the white field", SKY_INK, all().filterIsInstance<TextView>().first { it.text.toString() == "weather in" }.currentTextColor)
+        assertEquals("words that stand out on the field", HomeStyle.of(Browser.prefs, false).field!!.ink, all().filterIsInstance<TextView>().first { it.text.toString() == "weather in" }.currentTextColor)
         touch(MotionEvent.ACTION_UP)
         assertEquals("", Browser.tabs.current!!.url)
         shadowOf(ears).triggerOnResults(words("weather in Mysuru")); pass(100)

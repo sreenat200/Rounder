@@ -13,17 +13,18 @@ import android.widget.ScrollView
 
 /**
  * A tall rounded panel with one large field at its head and rows under it. The start page and the typing of an
- * address both use it, so the field stays in the same place when it is tapped. With the [style] of Skylight there is
- * no panel: a white field and rows, straight on the sky.
+ * address both use it, so the field stays in the same place when it is tapped. With a [style] that has a field of its
+ * own there is no panel: that field and rows, straight on the page.
  */
 @SuppressLint("ViewConstructor")
-class SearchSheet(private val ui: MainActivity, private val look: Look, private val style: HomeStyle? = null) : LinearLayout(ui) {
+class SearchSheet(private val ui: MainActivity, private val look: Look, style: HomeStyle? = null) : LinearLayout(ui) {
+    private val own = style?.field
     /** The field: what is typed or tapped goes first, and buttons after it. */
     val field = LinearLayout(ui).apply {
         gravity = Gravity.CENTER_VERTICAL
-        background = rounded(if (style != null) -1 else look.raised, dp(32f))
-        setPadding(dp(24), 0, dp(if (style != null) 9 else 11), 0)
-        if (style != null) elevation = dp(8f)
+        background = rounded(own?.back ?: look.raised, dp(own?.radius ?: 32f))
+        setPadding(dp(24), 0, dp(if (own != null) 9 else 11), 0)
+        if (own?.lifted == true) elevation = dp(8f)
         clipChildren = false
     }
     private val scroll = ScrollView(ui).apply { isVerticalScrollBarEnabled = false; clipToPadding = false }
@@ -35,14 +36,14 @@ class SearchSheet(private val ui: MainActivity, private val look: Look, private 
         orientation = VERTICAL
         clipChildren = false
         isClickable = true
-        if (style == null) background = rounded(look.card, 0f).apply { val r = context.dp(46f); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
-        addView(field, LayoutParams(MATCH_PARENT, dp(if (style != null) 64 else 56)).apply { setMargins(dp(18), dp(18), dp(18), 0) })
+        if (own == null) background = rounded(look.card, 0f).apply { val r = context.dp(46f); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
+        addView(field, LayoutParams(MATCH_PARENT, dp(own?.height ?: 56)).apply { setMargins(dp(18), dp(18), dp(18), 0) })
         addView(scroll, LayoutParams(MATCH_PARENT, 0, 1f))
     }
 
     fun rows(build: Body.() -> Unit) {
         scroll.removeAllViews()
-        scroll.addView(Body(ui, look, sides = if (style != null) 26 else 18).apply(build), MATCH_PARENT, WRAP_CONTENT)
+        scroll.addView(Body(ui, look, sides = if (own != null) 26 else 18).apply(build), MATCH_PARENT, WRAP_CONTENT)
         fit()
     }
 
