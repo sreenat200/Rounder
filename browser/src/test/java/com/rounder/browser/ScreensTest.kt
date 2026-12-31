@@ -182,6 +182,21 @@ class ScreensTest {
         Browser.prefs.theme = "light"; Browser.prefs.homeStyle = "quiet"; open(); ui.editAddress(); named("Search engine").performClick(); shot("engine-light-list")
     }
 
+    /** Switched on in an open browser, it looks the same as after a fresh start. */
+    @Test fun lockSwitchedOn() {
+        PrivateLock.startAgain()
+        org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication().getSystemService(android.app.KeyguardManager::class.java)).setIsDeviceSecure(true)
+        open()
+        Browser.prefs.lockAll = true; PrivateLock.justChecked()
+        activity!!.pause().stop()
+        android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 8_000)
+        activity!!.restart().start().resume()
+        shot("locked-switched-on")
+        org.junit.Assert.assertTrue(every(ui.window.decorView).filterIsInstance<PrivateLock>().single().covers)
+        Browser.prefs.lockAll = false
+        PrivateLock.startAgain()
+    }
+
     @Test fun lock() {
         Browser.prefs.lockAll = true
         PrivateLock.startAgain()

@@ -534,21 +534,44 @@ def engines():
     back(2); shell(f"am force-stop {APP}"); shell(f"am start -W -n {APP}/.MainActivity"); time.sleep(4)
 
 
-def secure():
-    """How the connection to a server that tells is locked, and pages with high security on."""
-    def trace(name):
-        go("https://www.cloudflare.com/cdn-cgi/trace?" + name, wait=9); shot("trace-" + name)
-        text = " ".join(n.get("text", "") + " " + n.get("content-desc", "") for n in nodes())
-        print("TRACE", name, re.findall(r"\b(?:tls|kex|sni|http|warp)=\S+", text))
-        print("PROCESSES", name, [l.split()[0] + " " + l.split()[-1] for l in shell("ps -A").splitlines() if APP in l])
-    trace("ordinary")
+def high_security():
     settings("Security"); shot("security")
     tap("High security", wait=1, top=True); shot("security-on")
     tap("Restart", wait=9); shot("security-restarted")
-    trace("high")
-    for n, url in enumerate(["https://en.wikipedia.org/wiki/Moon", "https://m.youtube.com/", "https://www.onlinesbi.sbi/", "https://www.irctc.co.in/nget/train-search", "https://browserleaks.com/webrtc"]):
+
+
+def secure():
+    """How the connection to a server that tells is locked, and pages with high security on."""
+    def trace(name, host="www.cloudflare.com"):
+        go(f"https://{host}/cdn-cgi/trace?" + name, wait=9); shot("trace-" + name)
+        text = " ".join(n.get("text", "") + " " + n.get("content-desc", "") for n in nodes())
+        print("TRACE", name, re.findall(r"\b(?:tls|kex|sni|http|warp)=\S+", text))
+        print("PROCESSES", name, [l.split()[0] + " " + l.split()[-1] for l in shell("ps -A").splitlines() if APP in l])
+    trace("ordinary", "crypto.cloudflare.com")
+    high_security()
+    trace("high", "crypto.cloudflare.com")
+    for n, url in enumerate(["https://en.wikipedia.org/wiki/Moon", "https://www.onlinesbi.sbi/", "https://www.irctc.co.in/nget/train-search", "https://browserleaks.com/webrtc"]):
         go(url, wait=14); shot(f"high-{n}")
     print("CRASH", [l for l in shell("logcat -d -b crash").splitlines() if APP in l][:6])
+
+
+def video(high):
+    """YouTube, with the phone's own notes kept here, so they can still be read if the phone freezes."""
+    if high: high_security()
+    notes = open("live.txt", "w"); watch = subprocess.Popen(["adb", "logcat", "-b", "main,system,crash,kernel", "-T", "1"], stdout=notes)
+    try:
+        go("https://m.youtube.com/", wait=5)
+        for n in range(8):
+            began = time.time(); top = shell("top -b -n 1 -m 5 -q -o %CPU,RES,ARGS; grep MemAvailable /proc/meminfo")
+            print("VIDEO", n, round(time.time() - began, 1), "s", " / ".join(" ".join(l.split())[:70] for l in top.splitlines()), flush=True); time.sleep(3)
+        shot("video-high" if high else "video-ordinary")
+        go("https://m.youtube.com/watch?v=aqz-KE-bpKQ", wait=20); shot("watch-high" if high else "watch-ordinary")
+    finally:
+        watch.terminate(); print("\n".join("LIVE " + l[:200] for l in open("live.txt", errors="replace").read().splitlines()[-50:]))
+
+
+def video_high(): video(True)
+def video_ordinary(): video(False)
 
 
 def locked():
@@ -571,11 +594,16 @@ def locked():
     pin(); shot("lock-on")
     shell("input keyevent HOME"); time.sleep(8); shell(f"am start -n {APP}/.MainActivity"); time.sleep(4); shot("lock-back", clear=False)
     print("LOCK events", [l[6:] for l in shell("logcat -b events -d").splitlines() if re.search(r"wm_on_(stop|paused|start|restart)_called", l) and APP in l][-8:])
-    shell("input keyevent BACK"); time.sleep(2); shot("lock-refused", clear=False)
-    assert find("The browser is locked") and not find("Menu"), "it can be used without the PIN"
+    def refuse(): # the PIN is asked for at once; Back closes its keyboard, and then it
+        for _ in range(3):
+            if find("The browser is locked"): return True
+            assert not find("Menu") and not find("Security", top=True), "it can be used without the PIN"
+            shell("input keyevent BACK"); time.sleep(2)
+        return find("The browser is locked")
+    assert refuse(), "no lock"; shot("lock-refused", clear=False)
     tap("Unlock", wait=3); pin(); shot("lock-open"); assert not find("The browser is locked"), "it stays locked"
     shell(f"am force-stop {APP}"); shell(f"am start -W -n {APP}/.MainActivity"); time.sleep(5); shot("lock-start", clear=False)
-    shell("input keyevent BACK"); time.sleep(2); assert find("The browser is locked"), "a fresh start isn't locked"
+    assert refuse(), "a fresh start isn't locked"
     shell("locksettings clear --old 1234")
 
 
@@ -595,7 +623,7 @@ def viewfinder():
     assert Image.open("shots/view-5.png").convert("L").crop((int(w * .25), int(h * .36), int(w * .75), int(h * .56))).getextrema()[1] > 30, "the camera is slow to start"
 
 
-STEPS = [start, typing, engines, secure, locked, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, again, webgpu, scan, viewfinder, beep, talk_parts, talk_whole, talk_beeping, icon, phone]
+STEPS = [start, typing, engines, secure, video_high, video_ordinary, locked, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, again, webgpu, scan, viewfinder, beep, talk_parts, talk_whole, talk_beeping, icon, phone]
 
 print(adb("install", "-r", "-g", sys.argv[1], limit=170))
 adb("logcat", "-c")

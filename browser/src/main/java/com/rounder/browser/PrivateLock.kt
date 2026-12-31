@@ -13,26 +13,33 @@ import android.widget.LinearLayout
 class PrivateLock(private val ui: MainActivity) : FrameLayout(ui) {
     var isAsking = false
     private val whole get() = Browser.prefs.lockAll
-    private val look = if (whole) Look.now else Look.PRIVATE
-    private val title = ui.label("Private tabs are locked", 20f, look.ink, bold = true).apply { setPadding(0, dp(18), 0, dp(24)) }
-    private val other = ui.pillButton("Go to ordinary tabs", look, false) {
-        Browser.tabs.run { visible(false).firstOrNull()?.let(::select) ?: open(null, false) }
-    }
+    /** What the page is drawn for: the lock can be switched on while the browser is open. */
+    private var drawnFor: Boolean? = null
+
     /** Nothing behind it can be used or read aloud. */
     val covers get() = visibility == VISIBLE && whole
 
     init {
-        setBackgroundColor(look.back)
         isClickable = true
         visibility = GONE
         translationZ = dp(100f) // also above pages of settings and sheets, which open later
+    }
+
+    private fun draw() {
+        if (drawnFor == whole) return
+        drawnFor = whole
+        val look = if (whole) Look.now else Look.PRIVATE
+        setBackgroundColor(look.back)
+        removeAllViews()
         addView(LinearLayout(ui).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             addView(ui.iconView(if (whole) R.drawable.ic_lock else R.drawable.ic_mask, look.ink), dp(36), dp(36))
-            addView(title, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+            addView(ui.label(if (whole) "The browser is locked" else "Private tabs are locked", 20f, look.ink, bold = true).apply { setPadding(0, dp(18), 0, dp(24)) }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
             addView(ui.pillButton("Unlock", look, true) { ask() }, dp(200), dp(50))
-            addView(other, LinearLayout.LayoutParams(dp(200), dp(50)).apply { topMargin = dp(12) })
+            if (!whole) addView(ui.pillButton("Go to ordinary tabs", look, false) {
+                Browser.tabs.run { visible(false).firstOrNull()?.let(::select) ?: open(null, false) }
+            }, LinearLayout.LayoutParams(dp(200), dp(50)).apply { topMargin = dp(12) })
         }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
     }
 
@@ -52,10 +59,9 @@ class PrivateLock(private val ui: MainActivity) : FrameLayout(ui) {
     }
 
     fun onTab(tab: Tab?) {
-        title.text = if (whole) "The browser is locked" else "Private tabs are locked"
-        other.visibility = if (whole) GONE else VISIBLE
         val shut = locked && (whole || Browser.prefs.lockPrivate && tab?.isPrivate == true)
         val was = covers
+        if (shut) draw()
         visibility = if (shut) VISIBLE else GONE
         if (was != covers) ui.behindLock(covers)
     }
