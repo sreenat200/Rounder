@@ -97,6 +97,21 @@ class DictationTest {
         assertTrue(shows("Search or enter address"))
     }
 
+    @Test fun `no beeps while it is held, and the sound is back afterwards`() {
+        val audio = ui.getSystemService(android.media.AudioManager::class.java)
+        fun silent() = audio.isStreamMute(android.media.AudioManager.STREAM_MUSIC)
+        assertFalse(silent())
+        touch(MotionEvent.ACTION_DOWN); pass(500)
+        assertTrue(silent())
+        shadowOf(ears).triggerOnResults(words("trains to")); pass(500) // a pause
+        assertTrue(silent())
+        touch(MotionEvent.ACTION_UP)
+        shadowOf(ears).triggerOnResults(words("Hampi")); pass(300)
+        assertTrue("the last beep is still to come", silent())
+        pass(900)
+        assertFalse(silent())
+    }
+
     @Test fun `saying nothing goes nowhere`() {
         touch(MotionEvent.ACTION_DOWN); pass(500); touch(MotionEvent.ACTION_UP)
         shadowOf(ears).triggerOnError(SpeechRecognizer.ERROR_NO_MATCH); pass(100)

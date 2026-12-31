@@ -69,6 +69,7 @@ object Browser {
         Look.choose(app, prefs)
         open(profiles.firstOrNull { it.id == prefs.profile } ?: profiles.first())
         store.downloadsInterrupted()
+        Hush.end()
         leaving()
     }
 

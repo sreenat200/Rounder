@@ -2,8 +2,10 @@ package com.rounder.browser
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
@@ -14,6 +16,40 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import kotlin.math.abs
+
+/**
+ * Keeps the phone silent while the microphone is held. Speech services beep when they start and stop listening,
+ * which would be heard again after every pause, and they offer no way to turn that off.
+ */
+object Hush {
+    private val app get() = Browser.app
+    private val audio get() = app.getSystemService(AudioManager::class.java)
+    private val saved get() = app.getSharedPreferences("hush", Context.MODE_PRIVATE)
+    private val over = Runnable { end() }
+
+    fun begin() {
+        Browser.main.removeCallbacks(over)
+        // Someone who keeps the sound off themselves finds it off afterwards too.
+        if (saved.getBoolean("on", false) || audio.isStreamMute(AudioManager.STREAM_MUSIC)) return
+        saved.edit().putBoolean("on", true).apply()
+        turn(AudioManager.ADJUST_MUTE)
+    }
+
+    /** The last beep comes a moment after the listening ends. */
+    fun endSoon() {
+        Browser.main.removeCallbacks(over)
+        Browser.main.postDelayed(over, 900)
+    }
+
+    /** Also called as the app starts, in case it was closed by force in the middle. */
+    fun end() {
+        if (!saved.getBoolean("on", false)) return
+        turn(AudioManager.ADJUST_UNMUTE)
+        saved.edit().putBoolean("on", false).apply()
+    }
+
+    private fun turn(way: Int) { runCatching { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, way, 0) } }
+}
 
 /**
  * Talking instead of typing. The microphone is on only while the finger is down: letting go ends it and
@@ -95,6 +131,7 @@ class Dictation(private val ui: MainActivity, private val isPrivate: Boolean, pr
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 30_000L)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 30_000L)
         this.request = request
+        Hush.begin()
         ears.startListening(request)
         hear.onListening("", false)
     }
@@ -125,6 +162,7 @@ class Dictation(private val ui: MainActivity, private val isPrivate: Boolean, pr
         this.ears = null
         ears.cancel()
         ears.destroy()
+        Hush.endSoon()
         hear.onListening(null, false)
     }
 

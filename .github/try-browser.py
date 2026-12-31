@@ -140,8 +140,9 @@ def home():
     held = hold(1500); held.wait(); time.sleep(1.5); shot("mic-permission", clear=False)
     for answer in ("While using the app", "Only this time", "Allow"):
         if find(answer): tap(answer); break
-    held = hold(6000); time.sleep(2.5); shot("mic-held", clear=False); print(shell("dumpsys audio | grep -i -A12 'RecordActivityMonitor'")[:900])
-    held.wait(); time.sleep(5); shot("mic-released", clear=False); print("MIC AFTER", shell("dumpsys audio | grep -i -A6 'RecordActivityMonitor'")[:500])
+    silent = lambda: "Muted: true" in shell("dumpsys audio").split("- STREAM_MUSIC:")[1][:120]
+    assert not silent(); held = hold(6000); time.sleep(2.5); print("MIC silent while held", silent()); assert silent(); shot("mic-held", clear=False); print(shell("dumpsys audio | grep -i -A12 'RecordActivityMonitor'")[:900])
+    held.wait(); time.sleep(5); print("MIC silent afterwards", silent()); assert not silent(); shot("mic-released", clear=False); print("MIC AFTER", shell("dumpsys audio | grep -i -A6 'RecordActivityMonitor'")[:500])
     settings("Home screen"); tap("Obsidian Dock", wait=4, top=True); back(); back(1.5)
     tap("Edit"); tap("Remove Mail"); shot("home-edit", clear=False); tap("Undo"); tap("Done")
     tap("Add a shortcut", wait=2); type_text("Linear"); shot("home-add", clear=False); tap("URL (e.g. linear.app)"); type_text("linear.app"); tap("Add shortcut", wait=2); back() if find("Add shortcut") else None; shot("home-added")
