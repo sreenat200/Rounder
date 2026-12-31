@@ -587,7 +587,7 @@ def viewfinder():
     assert Image.open("shots/view-5.png").convert("L").crop((int(w * .25), int(h * .36), int(w * .75), int(h * .56))).getextrema()[1] > 30, "the camera is slow to start"
 
 
-STEPS = [start, typing, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, again, webgpu, scan, viewfinder, beep, talk, icon, phone]
+STEPS = [start, typing, engines, secure, locked, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, again, webgpu, scan, viewfinder, beep, talk, icon, phone]
 
 print(adb("install", "-r", "-g", sys.argv[1], limit=170))
 adb("logcat", "-c")
