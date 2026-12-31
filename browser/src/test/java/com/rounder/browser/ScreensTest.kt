@@ -148,7 +148,7 @@ class ScreensTest {
         ui.findInPage()
         Browser.prefs.theme = "light"
         open(); ui.openTabs(); shot("tabs-light"); ui.closeAllScreens()
-        ui.openMenu(); shot("menu-light")
+        ui.openMenu(); shot("menu-light"); ui.say("Mysore.pdf is ready", "Open"); shot("menu-message")
     }
 
     @Test fun screens() {

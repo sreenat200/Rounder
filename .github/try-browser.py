@@ -168,7 +168,7 @@ def read():
 def save():
     go("https://en.wikipedia.org/wiki/Mysore", 10)
     menu("Save or print"); tap("Keep for offline", wait=15)
-    menu("Save or print"); tap("Save as PDF", wait=10)
+    menu("Save or print"); tap("Save as PDF", wait=20)
     shell("svc wifi disable; svc data disable"); time.sleep(2)
     menu("Offline pages"); shot("offline-list"); tap("Mysore - Wikipedia", wait=6, top=True); shot("offline-page"); swipe(540, 1700, 540, 500); time.sleep(1); shot("offline-lower"); swipe(540, 700, 540, 1500)
     shell("svc wifi enable; svc data enable"); time.sleep(8)
@@ -285,8 +285,8 @@ def people():
 
 
 def look():
-    settings("Appearance"); tap("Theme"); tap("Dark", wait=4); shot("dark-settings")
-    tap("Address bar"); tap("At the top", wait=4); back(); back()
+    settings("Appearance"); tap("Theme", top=True); tap("Dark", wait=4, top=True); shot("dark-settings")
+    tap("Address bar", top=True); tap("At the top", wait=4, top=True); back(); back()
     go("https://en.wikipedia.org/wiki/Mysore", 9); shot("dark-top"); menu("Settings"); shot("dark-top-settings"); back(); shell("input tap 540 200")
 
 

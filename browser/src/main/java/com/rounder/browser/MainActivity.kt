@@ -22,6 +22,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
@@ -578,17 +579,17 @@ class MainActivity : ComponentActivity() {
     // Messages
 
     private var message: View? = null
-    private val endMessage = Runnable { message?.let { foot.removeView(it) }; message = null }
+    private val endMessage = Runnable { message?.let { (it.parent as? ViewGroup)?.removeView(it) }; message = null }
 
-    /** A short line at the foot of the screen, with at most one thing to do about it. */
+    /** A short line at the foot of the screen, or at its head while a sheet has its buttons at the foot, with at most one thing to do about it. */
     fun say(words: String, action: String? = null, onAction: () -> Unit = {}) {
         root.removeCallbacks(endMessage)
         endMessage.run()
         val look = Look.now
         val strip = strip(words, action, look.ink, look.back) { endMessage.run(); onAction() }
         strip.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        foot.addView(strip, 0)
-        message = strip
+        if (overlays.lastOrNull() is Sheet) root.addView(LinearLayout(this).apply { addView(strip); message = this }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP).apply { topMargin = top + dp(8) })
+        else { foot.addView(strip, 0); message = strip }
         root.postDelayed(endMessage, if (action == null) 3500 else 6500)
     }
 
