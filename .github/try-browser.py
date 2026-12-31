@@ -450,6 +450,21 @@ def phone():
     print(re.findall(r"(?:Total frames|Janky frames|\d+th percentile).*", shell(f"dumpsys gfxinfo {APP}"))[:8])
 
 
+def beep():
+    """What the phone's speech service plays, and whether the phone shakes, while the microphone is held."""
+    shell(f"pm grant {APP} android.permission.RECORD_AUDIO")
+    tts = shell("pm list packages -U com.google.android.tts"); print("BEEP who", tts.strip(), shell("settings get secure voice_recognition_service").strip(), "|", shell("dumpsys package com.google.android.tts | grep versionName").strip()[:120])
+    for haptics in ("1", "0"):
+        shell(f"settings put system haptic_feedback_enabled {haptics}")
+        x, y = find("Hold to talk"); held = subprocess.Popen(["adb", "shell", "input", "swipe", str(x), str(y), str(x), str(y), "7000"])
+        for n in range(4): time.sleep(1.1); shot(f"wave-{haptics}-{n}", clear=False)
+        held.wait(); time.sleep(4)
+        for line in shell("dumpsys vibrator_manager").splitlines():
+            if APP in line and "reason" in line or "opPkg=" + APP in line: print("BEEP shake", haptics, line.strip()[:420])
+    audio = shell("dumpsys audio"); at = audio.find("PlaybackActivityMonitor dump")
+    for line in audio[at:at + 9000].splitlines(): print("BEEP |", line[:260])
+
+
 def viewfinder():
     """The camera's picture shows behind the square, with no code to be found."""
     shell(f"pm grant {APP} android.permission.CAMERA")
@@ -466,7 +481,7 @@ def viewfinder():
     assert Image.open("shots/view-5.png").convert("L").crop((int(w * .25), int(h * .36), int(w * .75), int(h * .56))).getextrema()[1] > 30, "the camera is slow to start"
 
 
-STEPS = [start, typing, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, again, webgpu, scan, viewfinder, icon, phone]
+STEPS = [start, typing, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, again, webgpu, scan, viewfinder, beep, icon, phone]
 
 print(adb("install", "-r", "-g", sys.argv[1], limit=170))
 adb("logcat", "-c")
