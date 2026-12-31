@@ -18,7 +18,6 @@ import android.os.Vibrator
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -96,7 +95,6 @@ private class Voice(private val loudness: (Float) -> Unit) {
             val part = ByteArray(RATE / 25 * 2) // 40 ms
             runCatching {
                 ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { out ->
-                    val copy = if (Log.isLoggable("RounderVoice", Log.DEBUG)) java.io.File(Browser.app.filesDir, "voice.pcm").outputStream() else null
                     // A finger goes up with the last word, not after it, so a little more is taken.
                     var more = 6
                     while (on || !dropped && more-- > 0) {
@@ -104,9 +102,7 @@ private class Voice(private val loudness: (Float) -> Unit) {
                         if (size <= 0) break
                         level(part, size).let { if (it > 0.4f) loud++; loudness(it) }
                         out.write(part, 0, size)
-                        copy?.write(part, 0, size)
                     }
-                    copy?.close()
                     runCatching { record.stop() }
                     // Services settle on the last word when it is quiet after it.
                     part.fill(0)
@@ -121,7 +117,7 @@ private class Voice(private val loudness: (Float) -> Unit) {
             .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
             .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, RATE)
         // It goes on for as long as there is sound, however long someone pauses.
-        if (!Log.isLoggable("RounderWhole", Log.DEBUG)) request.putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
+        request.putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
     }
 
     /** The microphone goes off after a quarter of a second. The service hears the end of what it was given. */
@@ -239,7 +235,7 @@ class Dictation(private val ui: MainActivity, private val isPrivate: Boolean, pr
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 30_000L)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 30_000L)
         dropVoice()
-        if (Build.VERSION.SDK_INT >= 33 && !needsOwnMicrophone && !Log.isLoggable("RounderBeeps", Log.DEBUG)) voice = runCatching {
+        if (Build.VERSION.SDK_INT >= 33 && !needsOwnMicrophone) voice = runCatching {
             Voice { level -> Browser.main.post { if (this.ears === ears && voice != null) hear.onLoudness(level) } }.also { it.start(request) }
         }.getOrNull()
         Hush.begin(beeps = voice == null)
@@ -259,7 +255,8 @@ class Dictation(private val ui: MainActivity, private val isPrivate: Boolean, pr
         // The end of the sound says that it is over. Told to stop as well, a service leaves out what it hadn't got to yet.
         if (Build.VERSION.SDK_INT >= 33 && voice != null) voice?.end() else ears.stopListening()
         // The last words take a moment to arrive.
-        Browser.main.postDelayed(tooLong, 4000)
+        // A slow phone or connection may not have begun with them yet.
+        Browser.main.postDelayed(tooLong, if (words.isEmpty() && voice != null) 9000 else 4000)
     }
 
     private fun finish() {
@@ -294,6 +291,7 @@ class Dictation(private val ui: MainActivity, private val isPrivate: Boolean, pr
             if (ears !== mine) return
             take(results)
             hear.onListening(words, cancelling)
+            if (!holding) { Browser.main.removeCallbacks(tooLong); Browser.main.postDelayed(tooLong, 4000) }
         }
 
         override fun onResults(results: Bundle?) {
