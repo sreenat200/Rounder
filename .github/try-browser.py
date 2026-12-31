@@ -338,6 +338,32 @@ def first():
     assert not stuck, f"{stuck} of 10 stayed blank"
 
 
+def again():
+    """The page that was open last time shows by itself after a start."""
+    import http.server, threading
+    class Page(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers()
+            self.wfile.write(b"<!doctype html><meta name=viewport content='width=device-width'><title>Page</title><body style='background:#fff'><p>Some words</p>")
+        def log_message(self, *words): pass
+    server = http.server.ThreadingHTTPServer(("0.0.0.0", 8126), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    adb("reverse", "tcp:8126", "tcp:8126"); go("http://localhost:8126/", 15); shell("input keyevent HOME"); time.sleep(2)
+    stuck = 0
+    for turn in range(10):
+        shell(f"am force-stop {APP}"); began = time.time(); shell(f"am start -n {APP}/.MainActivity")
+        seen = None
+        while seen is None and time.time() - began < 30: # nothing touches the screen meanwhile
+            image = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", binary=True))).convert("RGB")
+            if image.getpixel((540, 1200)) == (255, 255, 255): seen = round(time.time() - began, 1)
+            else: time.sleep(0.5)
+        print("AGAIN", turn, "shown after", seen, flush=True)
+        if seen is None: stuck += 1; shot(f"again-{turn}", clear=False)
+        time.sleep(1)
+    print("AGAIN stuck", stuck, "of 10", flush=True)
+    assert not stuck, f"{stuck} of 10 stayed blank"
+
+
 def webgpu():
     """Off until it is switched on, and then a website can compute and draw with it."""
     import http.server, threading, urllib.parse
@@ -392,7 +418,7 @@ def phone():
     print(re.findall(r"(?:Total frames|Janky frames|\d+th percentile).*", shell(f"dumpsys gfxinfo {APP}"))[:8])
 
 
-STEPS = [start, typing, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, webgpu, icon, phone]
+STEPS = [start, typing, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, again, webgpu, icon, phone]
 
 print(adb("install", "-r", "-g", sys.argv[1], limit=170))
 adb("logcat", "-c")
