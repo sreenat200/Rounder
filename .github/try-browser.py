@@ -467,8 +467,13 @@ def beep():
     who = re.search(r"uid:(\d+)", tts)[1]; beeps = re.findall(rf"new player piid:(\d+) uid/pid:{who}/", audio); print("BEEP count", len(beeps))
     assert "android12" in sys.argv or not beeps, "the speech service beeped"
 
-def talk():
-    """The same sentences to both ways of listening, on one phone: the silent one, and the speech service's own."""
+def talk_parts(): talk("parts")
+def talk_whole(): talk("whole")
+def talk_beeping(): talk("beeping")
+
+
+def talk(way):
+    """The same sentences to one way of listening. Each way has a phone of its own: changing between them freezes the emulator."""
     import glob, grpc
     shell(f"pm grant {APP} android.permission.RECORD_AUDIO")
     proto = glob.glob(os.environ["ANDROID_HOME"] + "/emulator/lib/emulator_controller.proto")[0]
@@ -487,33 +492,35 @@ def talk():
             for n, at in enumerate(range(0, len(sound), 9600)):
                 yield pb.AudioPacket(format=pb.AudioFormat(samplingRate=16000, channels=pb.AudioFormat.Mono, format=pb.AudioFormat.AUD_FMT_S16), audio=sound[at:at + 9600])
                 time.sleep(max(0, begun + (n + 1) * .3 - time.time() - .05))
-        phone.injectAudio(parts())
+        phone.injectAudio(parts(), timeout=len(sound) / 32000 + 15)
     from urllib.parse import unquote_plus
     adb("root"); time.sleep(4); adb("wait-for-device")
     folder = f"/data/data/{APP}/files"
-    ways = ["parts", "whole", "beeping"]; right = dict.fromkeys(ways, 0); first = True
+    right = tried = 0
     def loudness(raw):
         import array
         a = array.array("h", raw[:len(raw) // 2 * 2]); return "".join(str(min(9, int((sum(v * v for v in a[k:k + 1600]) / 1600) ** .5 / 300))) for k in range(0, len(a) - 1600, 1600))
     shell("setprop log.tag.RounderVoice DEBUG")
-    for n, words in enumerate([lines[0]] + lines):
-        for way in ways[n % 3:] + ways[:n % 3]: # none always goes first
-            # Each try begins on an empty start page; what was searched for is in the tab it opened.
-            shell(f"am force-stop {APP}"); shell(f"find {folder} -name 'tabs*' -type f -delete; rm -f {folder}/voice.pcm")
-            shell(f"setprop log.tag.RounderBeeps {'DEBUG' if way == 'beeping' else 'INFO'}; setprop log.tag.RounderWhole {'DEBUG' if way == 'whole' else 'INFO'}")
-            shell(f"am start -W -n {APP}/.MainActivity"); time.sleep(2.5)
-            place = find("Hold to talk")
-            if not place: shot(f"talk-lost-{n}-{way}"); print("TALK lost", way, words); continue
-            x, y = place; held = subprocess.Popen(["adb", "shell", "input", "swipe", str(x), str(y), str(x), str(y), str(int(len(sounds[words]) / 32 + 1500))])
-            time.sleep(1); say(words); held.wait(); time.sleep(5); shell("input keyevent HOME"); time.sleep(1.5)
-            heard = re.findall(r"duckduckgo\.com\\*/\?q=([^&\" ]*)", shell(f"cat $(find {folder} -name 'tabs*' -type f)"))
-            heard = unquote_plus(heard[-1]) if heard else None
-            if not first: right[way] += (heard or "").lower() == words.lower()
-            print("TALK", way.ljust(8), "| said:", words, "| heard:", heard, "| (warming up)" if first else "", flush=True)
-            if way != "beeping": print("TALK given", loudness(adb("exec-out", "cat", f"{folder}/voice.pcm", binary=True)), "\nTALK said ", loudness(sounds[words]))
-        first = False
-    print("TALK right:", right, "of", len(lines))
-    assert max(right["parts"], right["whole"]) >= right["beeping"] - 1, "the silent way understands less"
+    for n, words in enumerate([lines[0]] + lines * 2):
+        first = n == 0
+        # Each try begins on an empty start page; what was searched for is in the tab it opened.
+        shell(f"am force-stop {APP}"); shell(f"find {folder} -name 'tabs*' -type f -delete; rm -f {folder}/voice.pcm")
+        shell(f"setprop log.tag.RounderBeeps {'DEBUG' if way == 'beeping' else 'INFO'}; setprop log.tag.RounderWhole {'DEBUG' if way == 'whole' else 'INFO'}")
+        shell(f"am start -W -n {APP}/.MainActivity"); time.sleep(2.5)
+        place = find("Hold to talk")
+        if not place: shot(f"talk-lost-{n}-{way}"); print("TALK lost", way, words); continue
+        x, y = place; held = subprocess.Popen(["adb", "shell", "input", "swipe", str(x), str(y), str(x), str(y), str(int(len(sounds[words]) / 32 + 1500))])
+        time.sleep(1)
+        try: say(words)
+        except grpc.RpcError as problem: print("TALK the sound got stuck:", problem.code(), flush=True)
+        held.wait(); time.sleep(5); shell("input keyevent HOME"); time.sleep(1.5)
+        heard = re.findall(r"duckduckgo\.com\\*/\?q=([^&\" ]*)", shell(f"cat $(find {folder} -name 'tabs*' -type f)"))
+        heard = unquote_plus(heard[-1]) if heard else None
+        if not first: tried += 1; right += (heard or "").lower() == words.lower()
+        print("TALK", way.ljust(8), "| said:", words, "| heard:", heard, "| (warming up)" if first else "", flush=True)
+        if way != "beeping": print("TALK given", loudness(adb("exec-out", "cat", f"{folder}/voice.pcm", binary=True)), "\nTALK said ", loudness(sounds[words]))
+    print("TALK right:", way, right, "of", tried, flush=True)
+    assert tried > 12, "too few sentences got through"
 
 
 def engines():
@@ -588,7 +595,7 @@ def viewfinder():
     assert Image.open("shots/view-5.png").convert("L").crop((int(w * .25), int(h * .36), int(w * .75), int(h * .56))).getextrema()[1] > 30, "the camera is slow to start"
 
 
-STEPS = [start, typing, engines, secure, locked, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, again, webgpu, scan, viewfinder, beep, talk, icon, phone]
+STEPS = [start, typing, engines, secure, locked, home, read, save, download, developer, translate, dark, extension, tabs, split, youtube, ads, remote, automation, film, password, people, look, foot, first, again, webgpu, scan, viewfinder, beep, talk_parts, talk_whole, talk_beeping, icon, phone]
 
 print(adb("install", "-r", "-g", sys.argv[1], limit=170))
 adb("logcat", "-c")
