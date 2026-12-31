@@ -191,6 +191,12 @@ class ScreensTest {
         ui.openSettings(); shot("locked-settings")
         val lock = every(ui.window.decorView).filterIsInstance<PrivateLock>().single()
         org.junit.Assert.assertTrue(lock.covers)
+        // Right after it was switched on, and every time after that, coming back asks again.
+        lock.isAsking = false; PrivateLock.justChecked()
+        activity!!.pause().stop()
+        android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 8_000)
+        activity!!.restart().start().resume()
+        org.junit.Assert.assertTrue("locked after eight seconds", lock.covers)
         Browser.prefs.lockAll = false
         PrivateLock.startAgain()
     }

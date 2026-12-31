@@ -563,6 +563,7 @@ def locked():
     def pin(): shell("input text 1234"); time.sleep(1); shell("input keyevent ENTER"); time.sleep(3)
     pin(); shot("lock-on")
     shell("input keyevent HOME"); time.sleep(8); shell(f"am start -n {APP}/.MainActivity"); time.sleep(4); shot("lock-back", clear=False)
+    print("LOCK events", [l[6:] for l in shell("logcat -b events -d").splitlines() if re.search(r"wm_on_(stop|paused|start|restart)_called", l) and APP in l][-8:])
     shell("input keyevent BACK"); time.sleep(2); shot("lock-refused", clear=False)
     assert find("The browser is locked") and not find("Menu"), "it can be used without the PIN"
     tap("Unlock", wait=3); pin(); shot("lock-open"); assert not find("The browser is locked"), "it stays locked"

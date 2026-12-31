@@ -157,9 +157,13 @@ class MainActivity : ComponentActivity() {
         for (tab in shown) tab?.session?.setActive(true)
     }
 
+    override fun onPause() {
+        super.onPause()
+        lock.onLeave() // onStop can come ten seconds later, when the next app is slow to show
+    }
+
     override fun onStop() {
         super.onStop()
-        lock.onLeave()
         home.stopListening()
         tabs.save()
         Browser.store.flush()
